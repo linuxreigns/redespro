@@ -69,8 +69,18 @@ app/
 
 ### Third-Party Services
 - **Vercel Analytics**: Application analytics and performance monitoring
-- **Pagadito**: Payment gateway integration ready for LATAM market (not yet implemented)
+- **WooCommerce**: Subscription payment integration with 4 products:
+  - Product ID 3387: Plan Starter Mensual ($49/mes)
+  - Product ID 3389: Plan Pro Mensual ($99/mes)
+  - Product ID 3390: Plan Starter Anual ($490/año)
+  - Product ID 3391: Plan Pro Anual ($990/año)
 - **Meta APIs**: Instagram and Facebook connection (UI ready, integration pending)
+
+### WooCommerce Webhook Integration
+- **Webhook endpoint**: POST /api/webhooks/woocommerce
+- **Secret**: WC_WEBHOOK_SECRET (stored in Replit secrets)
+- **Events handled**: order.created, order.updated
+- **Status mapping**: completed/processing → active, cancelled/refunded → cancelled, on-hold → on_hold
 
 ### Database
 - **PostgreSQL**: Primary database accessed through Drizzle ORM
