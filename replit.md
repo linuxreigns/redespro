@@ -1,0 +1,92 @@
+# Redes Pro - Social Media Marketing Manager
+
+## Overview
+
+Redes Pro is a SaaS platform for automated social media management, specifically designed for small businesses in Latin America. The application provides AI-powered marketing recommendations, content scheduling for Instagram and Facebook, weekly reporting, and subscription billing. It's built as a Progressive Web App (PWA) with offline capabilities and can be installed as a native app on mobile devices.
+
+Key features include:
+- 6-step personalized onboarding flow
+- Dashboard with KPIs and social media analytics
+- Weekly marketing plan with automatic content distribution
+- Visual calendar for scheduling posts
+- AI-powered recommendations based on performance analysis
+- Weekly reports with insights and next steps
+- Subscription plans (Starter $49/Pro $99) with Pagadito payment integration ready
+- Instagram and Facebook connection flow
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: Next.js 16 with App Router and React 19
+- **Language**: TypeScript with strict mode enabled
+- **Styling**: Tailwind CSS v4 with custom design tokens using OKLCH color space
+- **UI Components**: shadcn/ui component library built on Radix UI primitives (60+ components)
+- **State Management**: React Context API for global state (OnboardingContext)
+- **Form Handling**: React Hook Form with Zod validation
+- **Charts**: Recharts for data visualization
+
+### Backend Architecture
+- **Server**: Custom Express.js server wrapping Next.js (`server/index.ts`)
+- **API Routes**: Express handles authentication routes, Next.js handles page routing
+- **Authentication**: Replit Auth integration with Passport.js and session management
+- **Database ORM**: Drizzle ORM configured for PostgreSQL
+
+### PWA Implementation
+- **Service Worker**: Cache-first strategy for offline support (`public/sw.js`)
+- **Manifest**: Full PWA manifest with icons and app metadata
+- **Installation**: Installable as native app on mobile devices
+
+### Data Storage
+- **Database**: PostgreSQL via Drizzle ORM
+- **Session Storage**: PostgreSQL-backed sessions using connect-pg-simple
+- **Client Persistence**: LocalStorage for onboarding data and preferences
+
+### Authentication Flow
+- Replit Auth integration for user authentication
+- Session-based authentication with secure cookies
+- AuthGuard component protects authenticated routes
+- Login redirects through `/api/login` endpoint
+
+### Page Structure (App Router)
+```
+app/
+├── page.tsx              # Landing/redirect based on auth state
+├── onboarding/           # 6-step personalization wizard
+├── dashboard/            # KPIs and metrics overview
+├── plan/                 # Weekly marketing plan
+├── calendario/           # Post scheduling calendar
+├── recomendaciones/      # AI recommendations
+├── reportes/             # Weekly performance reports
+├── facturacion/          # Subscription and billing
+└── conectar-redes/       # Social media connection flow
+```
+
+## External Dependencies
+
+### Third-Party Services
+- **Vercel Analytics**: Application analytics and performance monitoring
+- **Pagadito**: Payment gateway integration ready for LATAM market (not yet implemented)
+- **Meta APIs**: Instagram and Facebook connection (UI ready, integration pending)
+
+### Database
+- **PostgreSQL**: Primary database accessed through Drizzle ORM
+- **Connection**: Requires `DATABASE_URL` environment variable
+
+### Authentication
+- **Replit Auth**: User authentication service
+- **Passport.js**: Authentication middleware
+- **express-session**: Session management with PostgreSQL store
+
+### Key npm Packages
+- `next`: 16.0.10 - React framework
+- `react`: 19.2.0 - UI library
+- `drizzle-orm` / `drizzle-kit`: Database ORM and migrations
+- `@radix-ui/*`: Accessible UI primitives
+- `tailwindcss`: Utility-first CSS framework
+- `recharts`: Charting library
+- `date-fns`: Date manipulation
+- `zod`: Schema validation
