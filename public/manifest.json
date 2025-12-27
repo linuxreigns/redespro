@@ -1,0 +1,33 @@
+{
+  "name": "Redes Pro - Gestor de Marketing IA",
+  "short_name": "Redes Pro",
+  "description": "Automatiza tu marketing en Instagram y Facebook con inteligencia artificial",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait-primary",
+  "scope": "/",
+  "categories": ["business", "productivity", "marketing"],
+  "icons": [
+    {
+      "src": "/logo-redes-pro.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo-redes-pro.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/logo-redes-pro.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
