@@ -5,11 +5,14 @@ import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Check, Sparkles, CreditCard, ShieldCheck, HelpCircle, ChevronDown } from "lucide-react"
+import { Check, Sparkles, CreditCard, ShieldCheck, HelpCircle, ChevronDown, Loader2, ExternalLink } from "lucide-react"
 import { useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
+import { useSubscription, formatDate, getStatusLabel } from "@/hooks/use-subscription"
+
+const WOOCOMMERCE_STORE_URL = process.env.NEXT_PUBLIC_WOOCOMMERCE_URL || "https://tu-tienda.com"
 
 const starterFeatures = [
   "Publicación automática",
@@ -29,8 +32,34 @@ const proFeatures = [
   "Soporte prioritario",
 ]
 
+const PRODUCT_IDS = {
+  starter_monthly: 3387,
+  pro_monthly: 3389,
+  starter_annual: 3390,
+  pro_annual: 3391,
+}
+
+function getCheckoutUrl(productId: number): string {
+  return `${WOOCOMMERCE_STORE_URL}/checkout/?add-to-cart=${productId}`
+}
+
 export default function FacturacionPage() {
   const [annualBilling, setAnnualBilling] = useState(false)
+  const { subscription, hasSubscription, isLoading } = useSubscription()
+
+  const currentPlan = subscription?.plan || null
+  const currentInterval = subscription?.interval || null
+  const isActiveSub = subscription?.status === "active"
+
+  const starterProductId = annualBilling ? PRODUCT_IDS.starter_annual : PRODUCT_IDS.starter_monthly
+  const proProductId = annualBilling ? PRODUCT_IDS.pro_annual : PRODUCT_IDS.pro_monthly
+
+  const isCurrentPlan = (plan: string) => {
+    if (!hasSubscription || !isActiveSub) return false
+    const matchesPlan = currentPlan === plan
+    const matchesInterval = currentInterval === (annualBilling ? "annual" : "monthly")
+    return matchesPlan && matchesInterval
+  }
 
   return (
     <AuthGuard>
@@ -41,25 +70,63 @@ export default function FacturacionPage() {
           <p className="text-muted-foreground">Elige el plan que mejor se adapte a tu negocio</p>
         </div>
 
-        {/* Current Plan */}
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm text-muted-foreground">Plan actual:</p>
-                  <Badge variant="default">Starter</Badge>
+        {isLoading ? (
+          <Card>
+            <CardContent className="flex items-center justify-center p-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <span className="ml-2 text-muted-foreground">Cargando información de suscripción...</span>
+            </CardContent>
+          </Card>
+        ) : hasSubscription && subscription ? (
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm text-muted-foreground">Plan actual:</p>
+                    <Badge variant="default">
+                      {subscription.plan === "pro" ? "Pro" : "Starter"} 
+                      {subscription.interval === "annual" ? " Anual" : " Mensual"}
+                    </Badge>
+                    <Badge className={getStatusLabel(subscription.status).color}>
+                      {getStatusLabel(subscription.status).label}
+                    </Badge>
+                  </div>
+                  {subscription.currentPeriodEnd && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Próxima facturación: {formatDate(subscription.currentPeriodEnd)}
+                    </p>
+                  )}
                 </div>
-                <p className="mt-1 text-sm text-muted-foreground">Próxima facturación: 28 de diciembre, 2024</p>
+                <div className="text-left sm:text-right">
+                  <p className="text-2xl font-bold">
+                    ${subscription.priceAmount ? (subscription.priceAmount / 100).toFixed(0) : "0"}
+                    <span className="text-base font-normal text-muted-foreground">
+                      /{subscription.interval === "annual" ? "año" : "mes"}
+                    </span>
+                  </p>
+                </div>
               </div>
-              <div className="text-left sm:text-right">
-                <p className="text-2xl font-bold">${annualBilling ? "41" : "49"}/mes</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border-warning/50 bg-warning/5">
+            <CardContent className="p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning/20">
+                  <CreditCard className="h-5 w-5 text-warning" />
+                </div>
+                <div>
+                  <p className="font-medium">Sin suscripción activa</p>
+                  <p className="text-sm text-muted-foreground">
+                    Elige un plan para comenzar a gestionar tus redes sociales
+                  </p>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
 
-        {/* Annual/monthly toggle above pricing cards */}
         <div className="flex items-center justify-center gap-3">
           <Label htmlFor="annual-billing" className={!annualBilling ? "font-semibold" : ""}>
             Mensual
@@ -75,10 +142,8 @@ export default function FacturacionPage() {
           )}
         </div>
 
-        {/* Pricing Cards */}
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Starter Plan */}
-          <Card>
+          <Card className={cn(isCurrentPlan("starter") && "border-primary/50")}>
             <CardHeader>
               <div className="space-y-2">
                 <CardTitle>Plan Starter</CardTitle>
@@ -99,14 +164,24 @@ export default function FacturacionPage() {
                   </li>
                 ))}
               </ul>
-              <Button variant="outline" className="w-full bg-transparent" disabled>
-                Plan actual
-              </Button>
+              {isCurrentPlan("starter") ? (
+                <Button variant="outline" className="w-full bg-transparent" disabled>
+                  Plan actual
+                </Button>
+              ) : (
+                <Button 
+                  variant="outline" 
+                  className="w-full gap-2" 
+                  onClick={() => window.open(getCheckoutUrl(starterProductId), "_blank")}
+                >
+                  {hasSubscription ? "Cambiar a Starter" : "Elegir Starter"}
+                  <ExternalLink className="h-4 w-4" />
+                </Button>
+              )}
             </CardContent>
           </Card>
 
-          {/* Pro Plan */}
-          <Card className="relative border-primary/50 shadow-lg">
+          <Card className={cn("relative shadow-lg", isCurrentPlan("pro") ? "border-primary" : "border-primary/50")}>
             <div className="absolute -top-3 left-1/2 -translate-x-1/2">
               <Badge className="gap-1 px-3 py-1">
                 <Sparkles className="h-3 w-3" />
@@ -133,12 +208,23 @@ export default function FacturacionPage() {
                   </li>
                 ))}
               </ul>
-              <Button className="w-full">Cambiar a Pro</Button>
+              {isCurrentPlan("pro") ? (
+                <Button variant="outline" className="w-full" disabled>
+                  Plan actual
+                </Button>
+              ) : (
+                <Button 
+                  className="w-full gap-2"
+                  onClick={() => window.open(getCheckoutUrl(proProductId), "_blank")}
+                >
+                  {hasSubscription ? "Cambiar a Pro" : "Elegir Pro"}
+                  <ExternalLink className="h-4 w-4" />
+                </Button>
+              )}
             </CardContent>
           </Card>
         </div>
 
-        {/* Guarantee */}
         <Card>
           <CardContent className="p-6">
             <div className="flex items-start gap-4">
@@ -156,42 +242,22 @@ export default function FacturacionPage() {
           </CardContent>
         </Card>
 
-        {/* Payment Method */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Método de pago</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between rounded-lg border p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded bg-muted">
-                  <CreditCard className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="font-medium">•••• •••• •••• 4242</p>
-                  <p className="text-sm text-muted-foreground">Vence 12/2025</p>
-                </div>
-              </div>
-              <Button variant="outline" size="sm">
-                Cambiar
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* FAQ section */}
         <Card>
           <CardHeader>
             <CardTitle>Preguntas frecuentes</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <FAQItem
+              question="¿Cómo funciona el pago?"
+              answer="Al elegir un plan, serás redirigido a nuestra tienda segura para completar el pago. Una vez procesado, tu suscripción se activará automáticamente en tu cuenta de Redes Pro."
+            />
+            <FAQItem
               question="¿Publica automáticamente en mis redes?"
               answer="Sí, una vez que conectas tus cuentas de Instagram y Facebook, el sistema publicará automáticamente según el plan que hayas aprobado. Siempre puedes revisar y editar antes de que se publique."
             />
             <FAQItem
-              question="¿Puedo pausar las publicaciones?"
-              answer="Por supuesto. Puedes pausar publicaciones individuales o todo el plan en cualquier momento desde el calendario. Tu suscripción seguirá activa y podrás reanudar cuando quieras."
+              question="¿Puedo cambiar de plan?"
+              answer="Sí, puedes cambiar de plan en cualquier momento. El cambio se aplicará en tu próximo período de facturación."
             />
             <FAQItem
               question="¿En cuánto tiempo veo mejoras?"

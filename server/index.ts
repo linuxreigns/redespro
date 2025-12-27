@@ -1,6 +1,10 @@
 import express from "express";
 import next from "next";
-import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
+import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
+import { db } from "./db";
+import { subscriptions, users, PLAN_MAP } from "../shared/models/auth";
+import { eq, desc } from "drizzle-orm";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = "0.0.0.0";
@@ -16,8 +20,59 @@ async function main() {
   
   server.set("trust proxy", 1);
   
+  server.use(express.json());
+
+  server.post("/api/webhooks/woocommerce", handleWooCommerceWebhook);
+
   await setupAuth(server);
   registerAuthRoutes(server);
+
+  server.get("/api/billing/subscription", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      const userSubscriptions = await db.select()
+        .from(subscriptions)
+        .where(eq(subscriptions.userId, userId))
+        .orderBy(desc(subscriptions.createdAt))
+        .limit(1);
+
+      if (userSubscriptions.length === 0) {
+        res.json({ 
+          hasSubscription: false, 
+          subscription: null,
+          plans: Object.entries(PLAN_MAP).map(([productId, plan]) => ({
+            productId: parseInt(productId),
+            ...plan
+          }))
+        });
+        return;
+      }
+
+      const subscription = userSubscriptions[0];
+      res.json({
+        hasSubscription: true,
+        subscription: {
+          id: subscription.id,
+          plan: subscription.plan,
+          interval: subscription.interval,
+          status: subscription.status,
+          priceAmount: subscription.priceAmount,
+          currency: subscription.currency,
+          currentPeriodStart: subscription.currentPeriodStart,
+          currentPeriodEnd: subscription.currentPeriodEnd,
+          cancelAt: subscription.cancelAt,
+        },
+        plans: Object.entries(PLAN_MAP).map(([productId, plan]) => ({
+          productId: parseInt(productId),
+          ...plan
+        }))
+      });
+    } catch (error) {
+      console.error("Error fetching subscription:", error);
+      res.status(500).json({ error: "Failed to fetch subscription" });
+    }
+  });
 
   server.use((req, res) => {
     return handle(req, res);

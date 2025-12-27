@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, jsonb, pgTable, timestamp, varchar } from "drizzle-orm/pg-core";
+import { index, integer, jsonb, pgTable, timestamp, varchar } from "drizzle-orm/pg-core";
 
 // Session storage table.
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
@@ -21,9 +21,57 @@ export const users = pgTable("users", {
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
+  wooCustomerId: integer("woo_customer_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
+
+// WooCommerce subscription plans
+export const PLAN_MAP = {
+  3387: { plan: "starter", interval: "monthly", name: "Plan Starter", price: 49 },
+  3389: { plan: "pro", interval: "monthly", name: "Plan Pro", price: 99 },
+  3390: { plan: "starter", interval: "annual", name: "Plan Starter Anual", price: 490 },
+  3391: { plan: "pro", interval: "annual", name: "Plan Pro Anual", price: 990 },
+} as const;
+
+export type PlanType = "starter" | "pro";
+export type IntervalType = "monthly" | "annual";
+export type SubscriptionStatus = "active" | "pending" | "on_hold" | "cancelled" | "expired";
+
+// Subscriptions table for WooCommerce integration
+export const subscriptions = pgTable("subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  wooSubscriptionId: integer("woo_subscription_id"),
+  wooOrderId: integer("woo_order_id"),
+  wooCustomerId: integer("woo_customer_id"),
+  plan: varchar("plan", { length: 20 }).notNull().$type<PlanType>(),
+  interval: varchar("interval", { length: 20 }).notNull().$type<IntervalType>(),
+  status: varchar("status", { length: 20 }).notNull().$type<SubscriptionStatus>().default("pending"),
+  priceAmount: integer("price_amount"),
+  currency: varchar("currency", { length: 3 }).default("USD"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  cancelAt: timestamp("cancel_at"),
+  canceledAt: timestamp("canceled_at"),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type Subscription = typeof subscriptions.$inferSelect;
+export type InsertSubscription = typeof subscriptions.$inferInsert;
+
+// Webhook events ledger for idempotency
+export const webhookEvents = pgTable("webhook_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventId: varchar("event_id").notNull().unique(),
+  eventType: varchar("event_type", { length: 100 }).notNull(),
+  payloadHash: varchar("payload_hash", { length: 64 }),
+  processedAt: timestamp("processed_at").defaultNow(),
+});
+
+export type WebhookEvent = typeof webhookEvents.$inferSelect;
