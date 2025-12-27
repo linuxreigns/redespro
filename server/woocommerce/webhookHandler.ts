@@ -32,21 +32,30 @@ interface WooCommerceOrder {
   meta_data?: Array<{ key: string; value: string }>;
 }
 
-function verifyWebhookSignature(payload: string, signature: string): boolean {
+function verifyWebhookSignature(rawBody: Buffer, signature: string): boolean {
   if (!WC_WEBHOOK_SECRET) {
     console.warn("WC_WEBHOOK_SECRET not configured, skipping signature verification");
     return true;
   }
   
+  if (!signature) {
+    console.error("Missing X-WC-Webhook-Signature header");
+    return false;
+  }
+
   const expectedSignature = crypto
     .createHmac("sha256", WC_WEBHOOK_SECRET)
-    .update(payload)
+    .update(rawBody)
     .digest("base64");
   
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expectedSignature)
-  );
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(signature),
+      Buffer.from(expectedSignature)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function mapOrderStatusToSubscriptionStatus(orderStatus: string): "active" | "pending" | "on_hold" | "cancelled" | "expired" {
@@ -55,8 +64,9 @@ function mapOrderStatusToSubscriptionStatus(orderStatus: string): "active" | "pe
     case "processing":
       return "active";
     case "pending":
-    case "on-hold":
       return "pending";
+    case "on-hold":
+      return "on_hold";
     case "cancelled":
     case "refunded":
       return "cancelled";
@@ -111,7 +121,7 @@ async function findOrCreateUser(order: WooCommerceOrder): Promise<string | null>
   return newUser?.id || null;
 }
 
-async function processOrderPayment(order: WooCommerceOrder): Promise<void> {
+async function processOrderUpdate(order: WooCommerceOrder): Promise<void> {
   const productItem = order.line_items.find(item => 
     Object.keys(PLAN_MAP).map(Number).includes(item.product_id)
   );
@@ -127,33 +137,50 @@ async function processOrderPayment(order: WooCommerceOrder): Promise<void> {
     return;
   }
 
-  const userId = await findOrCreateUser(order);
-  if (!userId) {
-    console.error("Could not find or create user for order", order.id);
-    return;
-  }
-
   const subscriptionStatus = mapOrderStatusToSubscriptionStatus(order.status);
-  const periodStart = order.date_paid ? new Date(order.date_paid) : new Date();
-  const periodEnd = calculatePeriodEnd(periodStart, planConfig.interval as "monthly" | "annual");
-
+  
   const existingSubscription = await db.select()
     .from(subscriptions)
     .where(eq(subscriptions.wooOrderId, order.id))
     .limit(1);
 
   if (existingSubscription.length > 0) {
+    const updateData: Record<string, any> = {
+      status: subscriptionStatus,
+      updatedAt: new Date(),
+    };
+
+    if (subscriptionStatus === "cancelled") {
+      updateData.canceledAt = new Date();
+    }
+
+    if ((order.status === "completed" || order.status === "processing") && order.date_paid) {
+      const periodStart = new Date(order.date_paid);
+      const periodEnd = calculatePeriodEnd(periodStart, planConfig.interval as "monthly" | "annual");
+      updateData.currentPeriodStart = periodStart;
+      updateData.currentPeriodEnd = periodEnd;
+    }
+
     await db.update(subscriptions)
-      .set({
-        status: subscriptionStatus,
-        currentPeriodStart: periodStart,
-        currentPeriodEnd: periodEnd,
-        updatedAt: new Date(),
-      })
+      .set(updateData)
       .where(eq(subscriptions.id, existingSubscription[0].id));
     
-    console.log(`Updated subscription ${existingSubscription[0].id} for order ${order.id}`);
+    console.log(`Updated subscription ${existingSubscription[0].id} to status ${subscriptionStatus} for order ${order.id}`);
   } else {
+    if (order.status !== "completed" && order.status !== "processing") {
+      console.log(`Skipping new subscription creation for non-paid order ${order.id} with status ${order.status}`);
+      return;
+    }
+
+    const userId = await findOrCreateUser(order);
+    if (!userId) {
+      console.error("Could not find or create user for order", order.id);
+      return;
+    }
+
+    const periodStart = order.date_paid ? new Date(order.date_paid) : new Date();
+    const periodEnd = calculatePeriodEnd(periodStart, planConfig.interval as "monthly" | "annual");
+
     const [newSubscription] = await db.insert(subscriptions).values({
       userId,
       wooOrderId: order.id,
@@ -191,12 +218,12 @@ async function recordWebhookEvent(eventId: string, eventType: string, payloadHas
 
 export async function handleWooCommerceWebhook(req: Request, res: Response): Promise<void> {
   try {
-    const rawBody = JSON.stringify(req.body);
+    const rawBody = req.body as Buffer;
     const signature = req.headers["x-wc-webhook-signature"] as string;
     const deliveryId = req.headers["x-wc-webhook-delivery-id"] as string;
     const topic = req.headers["x-wc-webhook-topic"] as string;
 
-    if (WC_WEBHOOK_SECRET && signature) {
+    if (WC_WEBHOOK_SECRET) {
       if (!verifyWebhookSignature(rawBody, signature)) {
         console.error("Invalid webhook signature");
         res.status(401).json({ error: "Invalid signature" });
@@ -213,12 +240,10 @@ export async function handleWooCommerceWebhook(req: Request, res: Response): Pro
       }
     }
 
-    const order = req.body as WooCommerceOrder;
+    const order = JSON.parse(rawBody.toString()) as WooCommerceOrder;
 
     if (topic === "order.updated" || topic === "order.created") {
-      if (order.status === "completed" || order.status === "processing") {
-        await processOrderPayment(order);
-      }
+      await processOrderUpdate(order);
     }
 
     if (deliveryId) {

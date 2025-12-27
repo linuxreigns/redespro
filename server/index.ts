@@ -20,9 +20,12 @@ async function main() {
   
   server.set("trust proxy", 1);
   
-  server.use(express.json());
+  server.post("/api/webhooks/woocommerce", 
+    express.raw({ type: "application/json" }), 
+    handleWooCommerceWebhook
+  );
 
-  server.post("/api/webhooks/woocommerce", handleWooCommerceWebhook);
+  server.use(express.json());
 
   await setupAuth(server);
   registerAuthRoutes(server);
