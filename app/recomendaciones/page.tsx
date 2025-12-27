@@ -1,6 +1,7 @@
 "use client"
 
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -45,7 +46,8 @@ export default function RecomendacionesPage() {
   }
 
   return (
-    <AppLayout>
+    <AuthGuard>
+      <AppLayout>
       <div className="space-y-6">
         <div>
           <div className="flex items-center gap-2">
@@ -109,6 +111,7 @@ export default function RecomendacionesPage() {
           </CardContent>
         </Card>
       </div>
-    </AppLayout>
+      </AppLayout>
+    </AuthGuard>
   )
 }

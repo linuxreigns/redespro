@@ -1,4 +1,7 @@
+"use client"
+
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { TrendingUp, TrendingDown, Lightbulb, Target } from "lucide-react"
@@ -12,7 +15,8 @@ const weeklyData = [
 
 export default function ReportesPage() {
   return (
-    <AppLayout>
+    <AuthGuard>
+      <AppLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-balance">Reportes</h1>
@@ -164,7 +168,8 @@ export default function ReportesPage() {
           </CardContent>
         </Card>
       </div>
-    </AppLayout>
+      </AppLayout>
+    </AuthGuard>
   )
 }
 

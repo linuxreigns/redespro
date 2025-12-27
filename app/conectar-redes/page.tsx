@@ -3,6 +3,7 @@
 import { Label } from "@/components/ui/label"
 
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -58,7 +59,8 @@ export default function ConectarRedesPage() {
   }
 
   return (
-    <AppLayout>
+    <AuthGuard>
+      <AppLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-balance">Conectar Instagram y Facebook</h1>
@@ -334,7 +336,8 @@ export default function ConectarRedesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AppLayout>
+      </AppLayout>
+    </AuthGuard>
   )
 }
 

@@ -1,6 +1,7 @@
 "use client"
 
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -32,7 +33,8 @@ export default function FacturacionPage() {
   const [annualBilling, setAnnualBilling] = useState(false)
 
   return (
-    <AppLayout>
+    <AuthGuard>
+      <AppLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-balance">Plan y Facturación</h1>
@@ -198,7 +200,8 @@ export default function FacturacionPage() {
           </CardContent>
         </Card>
       </div>
-    </AppLayout>
+      </AppLayout>
+    </AuthGuard>
   )
 }
 

@@ -15,6 +15,7 @@ import {
   User,
   ChevronDown,
   LinkIcon,
+  LogOut,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -28,6 +29,8 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { useOnboarding } from "@/lib/onboarding-context"
+import { useAuth } from "@/hooks/use-auth"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import Image from "next/image"
 
 const navigation = [
@@ -45,6 +48,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [demoMode, setDemoMode] = useState(true)
   const { data } = useOnboarding()
+  const { user, logout } = useAuth()
+
+  const userName = user?.firstName 
+    ? `${user.firstName}${user.lastName ? ` ${user.lastName}` : ""}`
+    : user?.email || "Usuario"
+  
+  const userInitials = user?.firstName 
+    ? user.firstName.charAt(0).toUpperCase()
+    : user?.email?.charAt(0).toUpperCase() || "U"
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -96,10 +108,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                    <User className="h-4 w-4" />
-                  </div>
-                  <span className="hidden sm:inline">María González</span>
+                  <Avatar className="h-8 w-8">
+                    {user?.profileImageUrl && (
+                      <AvatarImage src={user.profileImageUrl} alt={userName} />
+                    )}
+                    <AvatarFallback className="bg-primary text-primary-foreground">
+                      {userInitials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="hidden sm:inline">{userName}</span>
                   <ChevronDown className="h-4 w-4 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
@@ -107,7 +124,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <DropdownMenuItem>Mi perfil</DropdownMenuItem>
                 <DropdownMenuItem>Configuración</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem>Cerrar sesión</DropdownMenuItem>
+                <DropdownMenuItem onClick={logout} className="text-destructive">
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Cerrar sesión
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

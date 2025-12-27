@@ -1,6 +1,7 @@
 "use client"
 
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -105,7 +106,8 @@ export default function CalendarioPage() {
   }
 
   return (
-    <AppLayout>
+    <AuthGuard>
+      <AppLayout>
       <div className="flex gap-6">
         {/* Main Calendar Area */}
         <div className="flex-1 space-y-6">
@@ -307,7 +309,8 @@ export default function CalendarioPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AppLayout>
+      </AppLayout>
+    </AuthGuard>
   )
 }
 

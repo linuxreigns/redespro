@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils"
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { TrendingUp, TrendingDown, Minus, MessageCircle, Phone, FileText, Eye, ShoppingCart } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -78,8 +79,9 @@ export default function DashboardPage() {
   const maxValue = Math.max(...chartData.map((d) => Math.max(d.mensajes, d.clics)))
 
   return (
-    <AppLayout>
-      <div className="space-y-6">
+    <AuthGuard>
+      <AppLayout>
+        <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-balance">Resumen general</h1>
           <p className="text-muted-foreground">Últimos 7 días de tu presencia en redes sociales</p>
@@ -204,7 +206,8 @@ export default function DashboardPage() {
             </div>
           </CardHeader>
         </Card>
-      </div>
-    </AppLayout>
+        </div>
+      </AppLayout>
+    </AuthGuard>
   )
 }

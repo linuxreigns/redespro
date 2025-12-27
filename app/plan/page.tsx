@@ -1,6 +1,7 @@
 "use client"
 
 import { AppLayout } from "@/components/app-layout"
+import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -62,7 +63,8 @@ export default function PlanPage() {
   const contentPlan = getContentPlan()
 
   return (
-    <AppLayout>
+    <AuthGuard>
+      <AppLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-balance">Tu plan automático (14 días)</h1>
@@ -206,6 +208,7 @@ export default function PlanPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AppLayout>
+      </AppLayout>
+    </AuthGuard>
   )
 }
