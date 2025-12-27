@@ -45,3 +45,8 @@ waitForPort = 5000
 [[ports]]
 localPort = 5000
 externalPort = 80
+
+[userenv]
+
+[userenv.shared]
+NEXT_PUBLIC_WOOCOMMERCE_URL = "https://linuxreigns.com"
