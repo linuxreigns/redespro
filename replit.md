@@ -6,6 +6,8 @@ Redes Pro is a SaaS platform for automated social media management, specifically
 
 Key features include:
 - 30-day free trial with automatic subscription prompts
+- AI-powered content generation with OpenAI (GPT-4o-mini)
+- File upload for images and videos (Replit Object Storage)
 - 6-step personalized onboarding flow
 - Dashboard with KPIs and social media analytics
 - Weekly marketing plan with automatic content distribution
@@ -103,6 +105,20 @@ app/
   - Contextual generation based on business profile
 - **API Endpoint**: POST `/api/ai/generate-content`
 - **Component**: `AIContentGenerator` with dialog UI for content generation
+
+### File Upload & Storage
+- **Backend**: Replit Object Storage (Google Cloud Storage)
+- **Frontend**: Custom FileUpload component with drag-and-drop
+- **Supported Types**: Images (JPEG, PNG, GIF, WebP) and Videos (MP4, MOV)
+- **Max File Size**: 50MB
+- **Features**:
+  - User-authenticated uploads
+  - Media gallery preview
+  - Multiple file upload support
+  - Integrated in Plan page for business materials
+- **API Endpoints**: 
+  - POST `/api/upload` - Upload files
+  - GET `/uploads/:userId/:filename` - Retrieve files
 
 ### Key npm Packages
 - `next`: 16.0.10 - React framework

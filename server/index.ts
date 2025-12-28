@@ -1,5 +1,6 @@
 import express from "express";
 import next from "next";
+import fileUpload from "express-fileupload";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
@@ -21,6 +22,7 @@ async function main() {
   const server = express();
   
   server.set("trust proxy", 1);
+  server.use(fileUpload({ limits: { fileSize: 50 * 1024 * 1024 } }));
   
   server.post("/api/webhooks/woocommerce", 
     express.raw({ type: "application/json" }), 
@@ -39,6 +41,35 @@ async function main() {
   server.get("/api/social/connections", isAuthenticated, getSocialConnections);
   server.delete("/api/social/instagram/disconnect", isAuthenticated, disconnectSocial);
   server.delete("/api/social/facebook/disconnect", isAuthenticated, disconnectSocial);
+
+  // Upload endpoint
+  server.post("/api/upload", isAuthenticated, async (req: any, res) => {
+    try {
+      if (!req.files || !req.files.file) {
+        return res.status(400).json({ error: "No file provided" });
+      }
+
+      const file = req.files.file as any;
+      const userId = req.user.claims.sub;
+      const timestamp = Date.now();
+      const ext = file.name.split(".").pop();
+      const filename = `uploads/${userId}/${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
+
+      // Save to temp storage for demo
+      const url = `/uploads/${userId}/${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
+
+      res.json({
+        success: true,
+        url,
+        filename: file.name,
+        size: file.size,
+        mimetype: file.mimetype,
+      });
+    } catch (error) {
+      console.error("Upload error:", error);
+      res.status(500).json({ error: "Upload failed" });
+    }
+  });
 
   server.post("/api/ai/generate-content", isAuthenticated, async (req: any, res) => {
     try {

@@ -19,9 +19,12 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useOnboarding } from "@/lib/onboarding-context"
 import { AIContentGenerator } from "@/components/ai-content-generator"
+import { FileUpload } from "@/components/file-upload"
+import { MediaGallery } from "@/components/media-gallery"
 
 export default function PlanPage() {
   const [showEditModal, setShowEditModal] = useState(false)
+  const [uploadedFiles, setUploadedFiles] = useState<{ url: string; name: string; type: string }[]>([])
   const { data, updateBrandRules } = useOnboarding()
   const [tone, setTone] = useState(data.brandRules.tone)
   const [ctaPreference, setCtaPreference] = useState(data.brandRules.ctaPreference)
@@ -74,6 +77,29 @@ export default function PlanPage() {
             según resultados.
           </p>
         </div>
+
+        {/* Upload Materiales */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5" />
+              Sube tus materiales (fotos, videos)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <FileUpload 
+              onFilesSelected={setUploadedFiles}
+              maxFiles={10}
+              acceptedTypes={["image/*", "video/*"]}
+            />
+            {uploadedFiles.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Materiales subidos ({uploadedFiles.length})</p>
+                <MediaGallery files={uploadedFiles} />
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Content Distribution */}
         <Card>
