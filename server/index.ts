@@ -2,6 +2,7 @@ import express from "express";
 import next from "next";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
+import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
@@ -29,6 +30,11 @@ async function main() {
 
   await setupAuth(server);
   registerAuthRoutes(server);
+
+  server.get("/api/auth/:platform(instagram|facebook)/connect", isAuthenticated, getMetaAuthUrl);
+  server.get("/api/auth/:platform(instagram|facebook)/callback", isAuthenticated, handleMetaCallback);
+  server.get("/api/social/connections", isAuthenticated, getSocialConnections);
+  server.delete("/api/social/:platform(instagram|facebook)/disconnect", isAuthenticated, disconnectSocial);
 
   server.get("/api/billing/subscription", isAuthenticated, async (req: any, res) => {
     try {

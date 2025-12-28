@@ -75,3 +75,25 @@ export const webhookEvents = pgTable("webhook_events", {
 });
 
 export type WebhookEvent = typeof webhookEvents.$inferSelect;
+
+// Social media connections table
+export const socialConnections = pgTable("social_connections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  platform: varchar("platform", { length: 20 }).notNull().$type<"instagram" | "facebook">(),
+  platformUserId: varchar("platform_user_id").notNull(),
+  platformUsername: varchar("platform_username"),
+  accessToken: varchar("access_token", { length: 1000 }).notNull(),
+  accessTokenExpiresAt: timestamp("access_token_expires_at"),
+  refreshToken: varchar("refresh_token", { length: 1000 }),
+  pageId: varchar("page_id"),
+  pageName: varchar("page_name"),
+  pageAccessToken: varchar("page_access_token", { length: 1000 }),
+  permissions: jsonb("permissions"),
+  metadata: jsonb("metadata"),
+  connectedAt: timestamp("connected_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type SocialConnection = typeof socialConnections.$inferSelect;
+export type InsertSocialConnection = typeof socialConnections.$inferInsert;
