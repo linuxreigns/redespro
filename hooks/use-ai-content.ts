@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { csrfFetch } from "./use-csrf";
 
 interface ContentGenerationRequest {
   businessType: string;
@@ -32,13 +33,12 @@ export function useAIContent(): UseAIContentResult {
     setContent(null);
 
     try {
-      const response = await fetch("/api/ai/generate-content", {
+      const response = await csrfFetch("/api/ai/generate-content", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(request),
-        credentials: "include",
       });
 
       if (!response.ok) {

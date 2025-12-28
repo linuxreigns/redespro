@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { db } from "../db";
 import { socialConnections } from "../../shared/models/auth";
 import { eq, and } from "drizzle-orm";
+import { encryptToken } from "../utils/encryption";
 
 const META_APP_ID = process.env.META_APP_ID!;
 const META_APP_SECRET = process.env.META_APP_SECRET!;
@@ -190,11 +191,11 @@ async function saveInstagramConnection(userId: string, accessToken: string, expi
     platform: "instagram" as const,
     platformUserId: igAccount.id,
     platformUsername: igAccount.username,
-    accessToken: accessToken,
+    accessToken: encryptToken(accessToken),
     accessTokenExpiresAt: expiresAt,
     pageId: pageWithInstagram.id,
     pageName: pageWithInstagram.name,
-    pageAccessToken: pageTokenData.access_token,
+    pageAccessToken: encryptToken(pageTokenData.access_token),
     metadata: { fbUserId: fbUser.id, fbUserName: fbUser.name },
     updatedAt: new Date(),
   };
@@ -234,11 +235,11 @@ async function saveFacebookConnection(userId: string, accessToken: string, expir
     platform: "facebook" as const,
     platformUserId: fbUser.id,
     platformUsername: fbUser.name,
-    accessToken: accessToken,
+    accessToken: encryptToken(accessToken),
     accessTokenExpiresAt: expiresAt,
     pageId: page.id,
     pageName: page.name,
-    pageAccessToken: page.access_token,
+    pageAccessToken: encryptToken(page.access_token),
     metadata: { allPages: pagesData.data.map((p: any) => ({ id: p.id, name: p.name })) },
     updatedAt: new Date(),
   };

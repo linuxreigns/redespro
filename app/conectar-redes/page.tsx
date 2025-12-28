@@ -24,6 +24,7 @@ import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { toast } from "sonner"
+import { csrfFetch } from "@/hooks/use-csrf"
 
 interface SocialConnection {
   connected: boolean
@@ -101,7 +102,7 @@ function ConectarRedesContent() {
   async function handleDisconnect(platform: "instagram" | "facebook") {
     setDisconnecting(platform)
     try {
-      const res = await fetch(`/api/social/${platform}/disconnect`, {
+      const res = await csrfFetch(`/api/social/${platform}/disconnect`, {
         method: "DELETE",
       })
       if (res.ok) {

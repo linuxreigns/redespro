@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { csrfFetch } from "./use-csrf"
 
 export interface Post {
   id: string
@@ -25,7 +26,7 @@ export function usePosts() {
   const fetchPosts = useCallback(async () => {
     try {
       setIsLoading(true)
-      const response = await fetch("/api/posts")
+      const response = await fetch("/api/posts", { credentials: "include" })
       if (!response.ok) throw new Error("Error al cargar posts")
       const data = await response.json()
       setPosts(data.posts || [])
@@ -47,7 +48,7 @@ export function usePosts() {
     mediaUrls?: string[]
     scheduledAt?: string
   }) => {
-    const response = await fetch("/api/posts", {
+    const response = await csrfFetch("/api/posts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(postData),
@@ -72,7 +73,7 @@ export function usePosts() {
       status: "draft" | "scheduled"
     }>
   ) => {
-    const response = await fetch(`/api/posts/${postId}`, {
+    const response = await csrfFetch(`/api/posts/${postId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(postData),
@@ -89,7 +90,7 @@ export function usePosts() {
   }
 
   const deletePost = async (postId: string) => {
-    const response = await fetch(`/api/posts/${postId}`, {
+    const response = await csrfFetch(`/api/posts/${postId}`, {
       method: "DELETE",
     })
 
@@ -102,7 +103,7 @@ export function usePosts() {
   }
 
   const publishPost = async (postId: string) => {
-    const response = await fetch(`/api/posts/${postId}/publish`, {
+    const response = await csrfFetch(`/api/posts/${postId}/publish`, {
       method: "POST",
     })
 

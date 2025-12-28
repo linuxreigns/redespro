@@ -1,6 +1,9 @@
 import express from "express";
 import next from "next";
 import fileUpload from "express-fileupload";
+import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
+import crypto from "crypto";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
@@ -10,6 +13,75 @@ import { generateContent } from "./ai/contentGenerator";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
+
+// Allowed MIME types for uploads
+const ALLOWED_MIME_TYPES = [
+  "image/jpeg",
+  "image/png", 
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/quicktime",
+];
+
+const ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov"];
+
+// Rate limiters
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // limit each IP to 100 requests per windowMs
+  message: { error: "Demasiadas solicitudes, intenta de nuevo más tarde" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // limit each IP to 10 AI requests per minute
+  message: { error: "Límite de generación de contenido alcanzado, espera un momento" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 20, // limit uploads per minute
+  message: { error: "Demasiadas subidas, intenta de nuevo más tarde" },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Double Submit Cookie CSRF protection
+function generateCsrfToken(): string {
+  return crypto.randomBytes(32).toString("hex");
+}
+
+function verifyCsrfToken(req: any, res: any, next: any) {
+  // Skip CSRF for safe methods
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return next();
+  }
+  
+  const cookieToken = req.cookies?.csrfToken;
+  const headerToken = req.headers["x-csrf-token"];
+  
+  if (!cookieToken || !headerToken || cookieToken !== headerToken) {
+    return res.status(403).json({ error: "Token CSRF inválido" });
+  }
+  
+  next();
+}
+
+// Sanitize text to prevent XSS
+function sanitizeText(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#x27;")
+    .replace(/\//g, "&#x2F;");
+}
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = "0.0.0.0";
@@ -32,6 +104,7 @@ async function main() {
   );
 
   server.use(express.json());
+  server.use(cookieParser());
 
   await setupAuth(server);
   registerAuthRoutes(server);
@@ -41,8 +114,8 @@ async function main() {
   server.get("/api/auth/instagram/callback", isAuthenticated, handleMetaCallback);
   server.get("/api/auth/facebook/callback", isAuthenticated, handleMetaCallback);
   server.get("/api/social/connections", isAuthenticated, getSocialConnections);
-  server.delete("/api/social/instagram/disconnect", isAuthenticated, disconnectSocial);
-  server.delete("/api/social/facebook/disconnect", isAuthenticated, disconnectSocial);
+  server.delete("/api/social/instagram/disconnect", verifyCsrfToken, isAuthenticated, disconnectSocial);
+  server.delete("/api/social/facebook/disconnect", verifyCsrfToken, isAuthenticated, disconnectSocial);
 
   server.get("/api/social/insights", isAuthenticated, async (req: any, res) => {
     try {
@@ -59,8 +132,20 @@ async function main() {
     }
   });
 
-  // Upload endpoint
-  server.post("/api/upload", isAuthenticated, async (req: any, res) => {
+  // CSRF token endpoint - sets HttpOnly cookie and returns token for header
+  server.get("/api/csrf-token", isAuthenticated, (req: any, res) => {
+    const token = generateCsrfToken();
+    res.cookie("csrfToken", token, {
+      httpOnly: true,
+      secure: !dev,
+      sameSite: "strict",
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+    });
+    res.json({ csrfToken: token });
+  });
+
+  // Upload endpoint with rate limiting and file validation
+  server.post("/api/upload", uploadLimiter, verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
       if (!req.files || !req.files.file) {
         return res.status(400).json({ error: "No file provided" });
@@ -68,12 +153,31 @@ async function main() {
 
       const file = req.files.file as any;
       const userId = req.user.claims.sub;
+      
+      // Validate file extension
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      if (!ext || !ALLOWED_EXTENSIONS.includes(ext)) {
+        return res.status(400).json({ 
+          error: `Tipo de archivo no permitido. Usa: ${ALLOWED_EXTENSIONS.join(", ")}` 
+        });
+      }
+      
+      // Validate MIME type
+      if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+        return res.status(400).json({ 
+          error: `Tipo MIME no permitido. Usa imágenes (JPEG, PNG, GIF, WebP) o videos (MP4, MOV)` 
+        });
+      }
+      
+      // Validate file size (already handled by express-fileupload, but double check)
+      const maxSize = 50 * 1024 * 1024; // 50MB
+      if (file.size > maxSize) {
+        return res.status(400).json({ error: "El archivo excede el límite de 50MB" });
+      }
+      
       const timestamp = Date.now();
-      const ext = file.name.split(".").pop();
-      const filename = `uploads/${userId}/${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
-
-      // Save to temp storage for demo
-      const url = `/uploads/${userId}/${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
+      const safeFilename = `${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
+      const url = `/uploads/${userId}/${safeFilename}`;
 
       res.json({
         success: true,
@@ -88,7 +192,7 @@ async function main() {
     }
   });
 
-  server.post("/api/ai/generate-content", isAuthenticated, async (req: any, res) => {
+  server.post("/api/ai/generate-content", aiLimiter, verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
       const { businessType, businessDescription, objective, tone, industry, contentType, includeHashtags, includeEmojis } = req.body;
 
@@ -128,7 +232,7 @@ async function main() {
     }
   });
 
-  server.post("/api/posts", isAuthenticated, async (req: any, res) => {
+  server.post("/api/posts", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "No autenticado" });
@@ -139,9 +243,12 @@ async function main() {
         return res.status(400).json({ error: "Plataforma y contenido son requeridos" });
       }
 
+      // Sanitize content to prevent XSS when displaying
+      const sanitizedContent = sanitizeText(content);
+
       const post = await createPost(userId, {
         platform,
-        content,
+        content: sanitizedContent,
         mediaUrls,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
       });
@@ -153,7 +260,7 @@ async function main() {
     }
   });
 
-  server.put("/api/posts/:id", isAuthenticated, async (req: any, res) => {
+  server.put("/api/posts/:id", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "No autenticado" });
@@ -161,8 +268,11 @@ async function main() {
       const { id } = req.params;
       const { content, mediaUrls, scheduledAt, status } = req.body;
 
+      // Sanitize content if provided
+      const sanitizedContent = content ? sanitizeText(content) : undefined;
+
       const post = await updatePost(id, userId, {
-        content,
+        content: sanitizedContent,
         mediaUrls,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
         status,
@@ -179,7 +289,7 @@ async function main() {
     }
   });
 
-  server.delete("/api/posts/:id", isAuthenticated, async (req: any, res) => {
+  server.delete("/api/posts/:id", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "No autenticado" });
@@ -192,7 +302,7 @@ async function main() {
     }
   });
 
-  server.post("/api/posts/:id/publish", isAuthenticated, async (req: any, res) => {
+  server.post("/api/posts/:id/publish", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "No autenticado" });

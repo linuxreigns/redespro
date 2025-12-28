@@ -1,6 +1,7 @@
 import { db } from "../db";
 import { socialConnections } from "../../shared/models/auth";
 import { eq, and } from "drizzle-orm";
+import { decryptToken } from "../utils/encryption";
 
 const GRAPH_API_VERSION = "v21.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
@@ -57,7 +58,7 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
 
   const conn = connection[0];
   const igUserId = conn.platformUserId;
-  const accessToken = conn.pageAccessToken || conn.accessToken;
+  const accessToken = decryptToken(conn.pageAccessToken || conn.accessToken || "");
 
   try {
     const userResponse = await fetch(
@@ -148,7 +149,7 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
 
   const conn = connection[0];
   const pageId = conn.pageId;
-  const accessToken = conn.pageAccessToken || conn.accessToken;
+  const accessToken = decryptToken(conn.pageAccessToken || conn.accessToken || "");
 
   if (!pageId) {
     return null;

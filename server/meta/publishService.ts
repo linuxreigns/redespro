@@ -1,6 +1,7 @@
 import { db } from "../db";
 import { socialConnections, scheduledPosts, ScheduledPost } from "../../shared/models/auth";
 import { eq, and, lte } from "drizzle-orm";
+import { decryptToken } from "../utils/encryption";
 
 const GRAPH_API_VERSION = "v21.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
@@ -33,7 +34,7 @@ export async function publishToInstagram(
     }
 
     const igUserId = connection.platformUserId;
-    const accessToken = connection.pageAccessToken;
+    const accessToken = decryptToken(connection.pageAccessToken || "");
 
     if (imageUrl) {
       const containerResponse = await fetch(
@@ -107,7 +108,7 @@ export async function publishToFacebook(
     }
 
     const pageId = connection.pageId;
-    const accessToken = connection.pageAccessToken;
+    const accessToken = decryptToken(connection.pageAccessToken || "");
 
     const endpoint = imageUrl
       ? `${GRAPH_API_BASE}/${pageId}/photos`

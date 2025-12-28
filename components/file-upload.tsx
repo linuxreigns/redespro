@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Upload, X, Image as ImageIcon, File } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { getCsrfToken } from "@/hooks/use-csrf";
 
 interface FileUploadProps {
   onFilesSelected?: (files: { url: string; name: string; type: string }[]) => void;
@@ -53,9 +54,16 @@ export function FileUpload({
         const formData = new FormData();
         formData.append("file", file);
 
+        const csrfToken = getCsrfToken();
+        const headers: Record<string, string> = {};
+        if (csrfToken) {
+          headers["X-CSRF-Token"] = csrfToken;
+        }
+        
         const response = await fetch("/api/upload", {
           method: "POST",
           body: formData,
+          headers,
           credentials: "include",
         });
 
