@@ -4,7 +4,7 @@ import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integra
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
 import { db } from "./db";
-import { subscriptions, users, PLAN_MAP } from "../shared/models/auth";
+import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
 
 const dev = process.env.NODE_ENV !== "production";
@@ -43,16 +43,42 @@ async function main() {
     try {
       const userId = req.user.claims.sub;
       
+      const userRecord = await db.select()
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      
+      const user = userRecord[0];
+      const trialStartedAt = user?.trialStartedAt || user?.createdAt || new Date();
+      const trialEndDate = new Date(trialStartedAt);
+      trialEndDate.setDate(trialEndDate.getDate() + TRIAL_DURATION_DAYS);
+      
+      const now = new Date();
+      const daysRemaining = Math.max(0, Math.ceil((trialEndDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+      const isTrialExpired = daysRemaining === 0;
+
       const userSubscriptions = await db.select()
         .from(subscriptions)
         .where(eq(subscriptions.userId, userId))
         .orderBy(desc(subscriptions.createdAt))
         .limit(1);
 
+      const hasActiveSubscription = userSubscriptions.length > 0 && 
+        userSubscriptions[0].status === "active";
+
+      const trial = {
+        startedAt: trialStartedAt,
+        endsAt: trialEndDate,
+        daysRemaining,
+        isExpired: isTrialExpired,
+        isActive: !isTrialExpired && !hasActiveSubscription,
+      };
+
       if (userSubscriptions.length === 0) {
         res.json({ 
           hasSubscription: false, 
           subscription: null,
+          trial,
           plans: Object.entries(PLAN_MAP).map(([productId, plan]) => ({
             productId: parseInt(productId),
             ...plan
@@ -75,6 +101,7 @@ async function main() {
           currentPeriodEnd: subscription.currentPeriodEnd,
           cancelAt: subscription.cancelAt,
         },
+        trial,
         plans: Object.entries(PLAN_MAP).map(([productId, plan]) => ({
           productId: parseInt(productId),
           ...plan
