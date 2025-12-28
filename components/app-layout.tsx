@@ -32,6 +32,7 @@ import { useOnboarding } from "@/lib/onboarding-context"
 import { useAuth } from "@/hooks/use-auth"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import Image from "next/image"
+import { NotificationPrompt } from "@/components/notification-prompt"
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -176,6 +177,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Main Content */}
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
+
+      {/* Notification Prompt */}
+      <NotificationPrompt />
     </div>
   )
 }

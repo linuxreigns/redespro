@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useRef } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -9,8 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { usePosts } from "@/hooks/use-posts"
-import { Plus, Instagram, Facebook, Send, Clock, Loader2 } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { Plus, Instagram, Facebook, Send, Clock, Loader2, Upload, X } from "lucide-react"
+
+interface UploadedMedia {
+  url: string
+  name: string
+  preview: string
+}
 
 interface CreatePostDialogProps {
   trigger?: React.ReactNode
@@ -24,13 +29,81 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
   const [scheduledAt, setScheduledAt] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [publishNow, setPublishNow] = useState(false)
+  const [media, setMedia] = useState<UploadedMedia[]>([])
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { toast } = useToast()
   const { createPost, publishPost } = usePosts()
 
+  const MAX_MEDIA = 10
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files || files.length === 0) return
+
+    if (media.length + files.length > MAX_MEDIA) {
+      toast({ title: "Límite alcanzado", description: `Máximo ${MAX_MEDIA} archivos`, variant: "destructive" })
+      return
+    }
+
+    setUploading(true)
+    try {
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith("image/")) {
+          toast({ title: "Solo imágenes", description: "Instagram solo permite imágenes", variant: "destructive" })
+          continue
+        }
+
+        const preview = URL.createObjectURL(file)
+
+        const formData = new FormData()
+        formData.append("file", file)
+
+        const response = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+          credentials: "include",
+        })
+
+        if (!response.ok) {
+          throw new Error("Error al subir archivo")
+        }
+
+        const data = await response.json()
+        setMedia((prev) => [...prev, { url: data.url, name: file.name, preview }])
+      }
+      toast({ title: "Subido", description: "Imagen agregada correctamente" })
+    } catch (error) {
+      toast({ title: "Error", description: "No se pudo subir el archivo", variant: "destructive" })
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ""
+    }
+  }
+
+  const removeMedia = (index: number) => {
+    setMedia((prev) => {
+      const item = prev[index]
+      if (item?.preview) URL.revokeObjectURL(item.preview)
+      return prev.filter((_, i) => i !== index)
+    })
+  }
+
+  const needsImage = platform === "instagram" || platform === "both"
+
   const handleSubmit = async (immediate: boolean) => {
     if (!content.trim()) {
       toast({ title: "Error", description: "El contenido no puede estar vacío", variant: "destructive" })
+      return
+    }
+
+    if (needsImage && media.length === 0) {
+      toast({ 
+        title: "Imagen requerida", 
+        description: "Instagram requiere al menos una imagen para publicar", 
+        variant: "destructive" 
+      })
       return
     }
 
@@ -41,6 +114,7 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
       const post = await createPost({
         platform,
         content: content.trim(),
+        mediaUrls: media.length > 0 ? media.map((m) => m.url) : undefined,
         scheduledAt: scheduledAt || undefined,
       })
 
@@ -60,8 +134,10 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
         toast({ title: "Guardado", description: "Post guardado como borrador" })
       }
 
+      media.forEach((m) => m.preview && URL.revokeObjectURL(m.preview))
       setContent("")
       setScheduledAt("")
+      setMedia([])
       setOpen(false)
       onSuccess?.()
     } catch (error) {
@@ -86,7 +162,7 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Crear publicación</DialogTitle>
         </DialogHeader>
@@ -123,12 +199,82 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
           </div>
 
           <div className="space-y-2">
+            <Label>
+              Imagen {needsImage && <span className="text-destructive">*</span>}
+              <span className="text-muted-foreground text-xs ml-2">({media.length}/{MAX_MEDIA})</span>
+            </Label>
+            <div className="border-2 border-dashed rounded-lg p-4">
+              {media.length > 0 ? (
+                <div className="grid grid-cols-4 gap-2">
+                  {media.map((item, index) => (
+                    <div key={index} className="relative aspect-square rounded-lg overflow-hidden bg-muted">
+                      <img 
+                        src={item.preview} 
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeMedia(index)}
+                        className="absolute top-1 right-1 p-1 bg-destructive text-destructive-foreground rounded-full hover:bg-destructive/90"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {media.length < MAX_MEDIA && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="aspect-square rounded-lg border-2 border-dashed flex items-center justify-center hover:bg-muted transition-colors"
+                      disabled={uploading}
+                    >
+                      {uploading ? (
+                        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                      ) : (
+                        <Plus className="h-6 w-6 text-muted-foreground" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-8 flex flex-col items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+                  disabled={uploading}
+                >
+                  {uploading ? (
+                    <Loader2 className="h-8 w-8 animate-spin" />
+                  ) : (
+                    <>
+                      <Upload className="h-8 w-8" />
+                      <span className="text-sm">Clic para subir imagen</span>
+                    </>
+                  )}
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/gif,image/webp"
+                multiple
+                className="hidden"
+                onChange={handleFileUpload}
+              />
+            </div>
+            {needsImage && media.length === 0 && (
+              <p className="text-xs text-destructive">Instagram requiere al menos una imagen</p>
+            )}
+          </div>
+
+          <div className="space-y-2">
             <Label>Contenido</Label>
             <Textarea
               placeholder="Escribe tu publicación aquí..."
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              rows={5}
+              rows={4}
               maxLength={2200}
             />
             <p className="text-xs text-muted-foreground text-right">
@@ -151,7 +297,7 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
               variant="outline"
               className="flex-1"
               onClick={() => handleSubmit(false)}
-              disabled={isSubmitting}
+              disabled={isSubmitting || uploading}
             >
               {isSubmitting && !publishNow ? (
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -163,7 +309,7 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
             <Button
               className="flex-1"
               onClick={() => handleSubmit(true)}
-              disabled={isSubmitting}
+              disabled={isSubmitting || uploading}
             >
               {isSubmitting && publishNow ? (
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />

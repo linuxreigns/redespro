@@ -6,15 +6,27 @@ import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { TrendingUp, TrendingDown, Lightbulb, Target, RefreshCw, AlertCircle, Instagram, Facebook, Loader2 } from "lucide-react"
+import { TrendingUp, TrendingDown, Lightbulb, Target, RefreshCw, AlertCircle, Loader2 } from "lucide-react"
 import { useSocialInsights } from "@/hooks/use-social-insights"
+import { usePosts } from "@/hooks/use-posts"
 import Link from "next/link"
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from "recharts"
 
 const demoWeeklyData = [
   { metric: "Mensajes recibidos", current: 127, previous: 108, change: 18 },
   { metric: "Clics a WhatsApp", current: 89, previous: 72, change: 24 },
   { metric: "Alcance total", current: 3420, previous: 2890, change: 18 },
   { metric: "Engagement rate", current: 4.2, previous: 3.6, change: 17, unit: "%" },
+]
+
+const demoChartData = [
+  { day: "Lun", engagement: 120, reach: 2400 },
+  { day: "Mar", engagement: 150, reach: 2800 },
+  { day: "Mié", engagement: 180, reach: 3200 },
+  { day: "Jue", engagement: 140, reach: 2600 },
+  { day: "Vie", engagement: 200, reach: 3800 },
+  { day: "Sáb", engagement: 250, reach: 4200 },
+  { day: "Dom", engagement: 220, reach: 3900 },
 ]
 
 export default function ReportesPage() {
@@ -26,6 +38,8 @@ export default function ReportesPage() {
     totalEngagement,
     hasConnectedAccounts 
   } = useSocialInsights()
+
+  const { posts, publishedPosts } = usePosts()
 
   const getWeeklyData = () => {
     if (hasConnectedAccounts && socialData) {
@@ -52,7 +66,53 @@ export default function ReportesPage() {
     return demoWeeklyData
   }
 
+  const getChartData = () => {
+    if (hasConnectedAccounts && socialData?.instagram?.recentPosts && socialData.instagram.recentPosts.length > 0) {
+      return socialData.instagram.recentPosts.slice(0, 7).map((post, index) => ({
+        day: `Post ${index + 1}`,
+        engagement: post.likeCount + post.commentsCount,
+        reach: socialData.instagram!.reach > 0 ? Math.round(socialData.instagram!.reach / 7) : post.likeCount * 5,
+      }))
+    }
+    return demoChartData
+  }
+
+  const getPlatformData = () => {
+    const data = []
+    if (socialData?.instagram) {
+      data.push({ name: "Instagram", value: socialData.instagram.followers, color: "#ec4899" })
+    }
+    if (socialData?.facebook) {
+      data.push({ name: "Facebook", value: socialData.facebook.pageFollowers, color: "#3b82f6" })
+    }
+    if (data.length === 0) {
+      return [
+        { name: "Instagram", value: 2500, color: "#ec4899" },
+        { name: "Facebook", value: 1800, color: "#3b82f6" },
+      ]
+    }
+    return data
+  }
+
   const weeklyData = getWeeklyData()
+  const chartData = getChartData()
+  const platformData = getPlatformData()
+
+  const CustomTooltip = ({ active, payload, label }: any) => {
+    if (active && payload && payload.length) {
+      return (
+        <div className="rounded-lg border bg-background p-2 shadow-md">
+          <p className="text-sm font-medium">{label}</p>
+          {payload.map((entry: any, index: number) => (
+            <p key={index} className="text-xs" style={{ color: entry.color }}>
+              {entry.name}: {entry.value.toLocaleString()}
+            </p>
+          ))}
+        </div>
+      )
+    }
+    return null
+  }
 
   return (
     <AuthGuard>
@@ -121,13 +181,146 @@ export default function ReportesPage() {
                 </CardContent>
               </Card>
 
+              {/* Charts Section */}
+              <div className="grid gap-6 lg:grid-cols-2">
+                {/* Engagement Chart */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Engagement por publicación</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-[250px]">
+                      {chartData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <AreaChart data={chartData}>
+                            <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                            <XAxis 
+                              dataKey="day" 
+                              tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} 
+                              axisLine={{ stroke: 'hsl(var(--border))' }}
+                            />
+                            <YAxis 
+                              tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} 
+                              axisLine={{ stroke: 'hsl(var(--border))' }}
+                            />
+                            <Tooltip content={<CustomTooltip />} />
+                            <Area 
+                              type="monotone" 
+                              dataKey="engagement" 
+                              stroke="#ec4899" 
+                              fill="#ec4899" 
+                              fillOpacity={0.2} 
+                              name="Engagement"
+                            />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-muted-foreground">
+                          No hay datos disponibles
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Reach Chart */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Alcance estimado</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-[250px]">
+                      {chartData.length > 0 ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={chartData}>
+                            <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                            <XAxis 
+                              dataKey="day" 
+                              tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} 
+                              axisLine={{ stroke: 'hsl(var(--border))' }}
+                            />
+                            <YAxis 
+                              tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} 
+                              axisLine={{ stroke: 'hsl(var(--border))' }}
+                            />
+                            <Tooltip content={<CustomTooltip />} />
+                            <Bar dataKey="reach" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Alcance" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-muted-foreground">
+                          No hay datos disponibles
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Platform Distribution */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Distribución por plataforma</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="h-[250px] flex items-center justify-center">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={platformData}
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={60}
+                            outerRadius={90}
+                            paddingAngle={5}
+                            dataKey="value"
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                          >
+                            {platformData.map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip content={<CustomTooltip />} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Post Performance */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Resumen de publicaciones</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-muted-foreground">Total de posts</span>
+                        <span className="text-2xl font-bold">{posts.length}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-muted-foreground">Publicados</span>
+                        <span className="text-2xl font-bold text-green-600">{publishedPosts.length}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-muted-foreground">Seguidores totales</span>
+                        <span className="text-2xl font-bold">{totalFollowers.toLocaleString()}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-muted-foreground">Engagement total</span>
+                        <span className="text-2xl font-bold">{totalEngagement.toLocaleString()}</span>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
               {/* Weekly Metrics */}
               <Card>
                 <CardHeader>
                   <CardTitle>Métricas {hasConnectedAccounts ? "en tiempo real" : "semanales"}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
+                  <div className="grid gap-3 md:grid-cols-2">
                     {weeklyData.map((item, index) => (
                       <div key={index} className="flex items-center justify-between rounded-lg border p-4">
                         <div className="flex-1">
@@ -140,13 +333,13 @@ export default function ReportesPage() {
                         <div className="text-right">
                           <div className="flex items-center gap-1">
                             {item.change > 0 ? (
-                              <TrendingUp className="h-4 w-4 text-success" />
+                              <TrendingUp className="h-4 w-4 text-green-600" />
                             ) : item.change < 0 ? (
-                              <TrendingDown className="h-4 w-4 text-destructive" />
+                              <TrendingDown className="h-4 w-4 text-red-600" />
                             ) : null}
                             <span className={cn("font-semibold", 
-                              item.change > 0 ? "text-success" : 
-                              item.change < 0 ? "text-destructive" : "text-muted-foreground")}>
+                              item.change > 0 ? "text-green-600" : 
+                              item.change < 0 ? "text-red-600" : "text-muted-foreground")}>
                               {item.change > 0 ? "+" : ""}
                               {item.change}%
                             </span>
@@ -159,49 +352,11 @@ export default function ReportesPage() {
                 </CardContent>
               </Card>
 
-              {/* Recent Posts from real data */}
-              {hasConnectedAccounts && socialData && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Publicaciones más recientes</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      {socialData.instagram?.recentPosts?.slice(0, 3).map((post) => (
-                        <div key={post.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
-                          <Instagram className="h-5 w-5 text-pink-500 mt-1" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm line-clamp-2">{post.caption || "(Sin texto)"}</p>
-                            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                              <span>{post.likeCount} likes</span>
-                              <span>{post.commentsCount} comentarios</span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                      {socialData.facebook?.recentPosts?.slice(0, 3).map((post) => (
-                        <div key={post.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
-                          <Facebook className="h-5 w-5 text-blue-500 mt-1" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm line-clamp-2">{post.message || "(Sin texto)"}</p>
-                            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                              <span>{post.likes} likes</span>
-                              <span>{post.comments} comentarios</span>
-                              <span>{post.shares} compartidos</span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
               {/* What Worked */}
-              <Card className="border-success/20 bg-success/5">
+              <Card className="border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <TrendingUp className="h-5 w-5 text-success" />
+                    <TrendingUp className="h-5 w-5 text-green-600" />
                     Qué funcionó
                   </CardTitle>
                 </CardHeader>
@@ -210,13 +365,13 @@ export default function ReportesPage() {
                     {hasConnectedAccounts && socialData?.instagram ? (
                       <>
                         <li className="flex gap-2">
-                          <span className="text-success">•</span>
+                          <span className="text-green-600">•</span>
                           <span>
                             Tu cuenta tiene <strong>{socialData.instagram.followers.toLocaleString()} seguidores</strong> con {socialData.instagram.mediaCount} publicaciones
                           </span>
                         </li>
                         <li className="flex gap-2">
-                          <span className="text-success">•</span>
+                          <span className="text-green-600">•</span>
                           <span>
                             Tasa de engagement: <strong>{socialData.instagram.engagementRate}%</strong> 
                             {socialData.instagram.engagementRate > 3 ? " (Excelente)" : socialData.instagram.engagementRate > 1 ? " (Bueno)" : " (Puede mejorar)"}
@@ -226,21 +381,15 @@ export default function ReportesPage() {
                     ) : (
                       <>
                         <li className="flex gap-2">
-                          <span className="text-success">•</span>
+                          <span className="text-green-600">•</span>
                           <span>
                             Posts promocionales generaron <strong>65% más mensajes</strong> que el contenido informativo
                           </span>
                         </li>
                         <li className="flex gap-2">
-                          <span className="text-success">•</span>
+                          <span className="text-green-600">•</span>
                           <span>
                             Publicar entre <strong>7-9 PM</strong> aumentó el engagement en 40%
-                          </span>
-                        </li>
-                        <li className="flex gap-2">
-                          <span className="text-success">•</span>
-                          <span>
-                            Stories de Instagram tuvieron <strong>mejor alcance</strong> que posts regulares
                           </span>
                         </li>
                       </>
@@ -250,32 +399,22 @@ export default function ReportesPage() {
               </Card>
 
               {/* What Can Improve */}
-              <Card className="border-warning/20 bg-warning/5">
+              <Card className="border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Lightbulb className="h-5 w-5 text-warning" />
+                    <Lightbulb className="h-5 w-5 text-amber-600" />
                     Qué puede mejorar
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ul className="space-y-2 text-sm leading-relaxed">
                     <li className="flex gap-2">
-                      <span className="text-warning">•</span>
-                      <span>
-                        Aumentar frecuencia de publicación para mantener el engagement
-                      </span>
+                      <span className="text-amber-600">•</span>
+                      <span>Aumentar frecuencia de publicación para mantener el engagement</span>
                     </li>
                     <li className="flex gap-2">
-                      <span className="text-warning">•</span>
-                      <span>
-                        Probar contenido en video para aumentar el alcance
-                      </span>
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="text-warning">•</span>
-                      <span>
-                        Usar más llamadas a la acción en los captions
-                      </span>
+                      <span className="text-amber-600">•</span>
+                      <span>Probar contenido en video para aumentar el alcance</span>
                     </li>
                   </ul>
                 </CardContent>
@@ -293,21 +432,11 @@ export default function ReportesPage() {
                   <ul className="space-y-2 text-sm leading-relaxed">
                     <li className="flex gap-2">
                       <span>•</span>
-                      <span>
-                        Mantener consistencia publicando <strong>3-4 veces por semana</strong>
-                      </span>
+                      <span>Mantener consistencia publicando <strong>3-4 veces por semana</strong></span>
                     </li>
                     <li className="flex gap-2">
                       <span>•</span>
-                      <span>
-                        Aumentar engagement rate al <strong>5%</strong>
-                      </span>
-                    </li>
-                    <li className="flex gap-2">
-                      <span>•</span>
-                      <span>
-                        Responder a todos los comentarios en <strong>menos de 24 horas</strong>
-                      </span>
+                      <span>Aumentar engagement rate al <strong>5%</strong></span>
                     </li>
                   </ul>
                 </CardContent>
