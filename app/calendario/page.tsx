@@ -2,10 +2,10 @@
 
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Instagram, Facebook, Edit, Pause, CalendarIcon, ImageIcon } from "lucide-react"
+import { Instagram, Facebook, Edit, Trash2, Send, Clock, Plus, Loader2, AlertCircle, RefreshCw } from "lucide-react"
 import { useState } from "react"
 import {
   Dialog,
@@ -15,305 +15,394 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { useOnboarding } from "@/lib/onboarding-context"
+import { Input } from "@/components/ui/input"
+import { useToast } from "@/hooks/use-toast"
+import { usePosts, Post } from "@/hooks/use-posts"
+import { CreatePostDialog } from "@/components/create-post-dialog"
+import { cn } from "@/lib/utils"
+import Link from "next/link"
 
-const weekDays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+const getStatusBadge = (status: Post["status"]) => {
+  switch (status) {
+    case "draft":
+      return <Badge variant="secondary">Borrador</Badge>
+    case "scheduled":
+      return <Badge className="bg-blue-500">Programado</Badge>
+    case "publishing":
+      return <Badge className="bg-yellow-500">Publicando...</Badge>
+    case "published":
+      return <Badge className="bg-green-500">Publicado</Badge>
+    case "failed":
+      return <Badge variant="destructive">Error</Badge>
+    default:
+      return null
+  }
+}
+
+const getPlatformIcon = (platform: Post["platform"]) => {
+  switch (platform) {
+    case "instagram":
+      return <Instagram className="h-4 w-4 text-pink-500" />
+    case "facebook":
+      return <Facebook className="h-4 w-4 text-blue-500" />
+    case "both":
+      return (
+        <div className="flex gap-1">
+          <Instagram className="h-4 w-4 text-pink-500" />
+          <Facebook className="h-4 w-4 text-blue-500" />
+        </div>
+      )
+  }
+}
 
 export default function CalendarioPage() {
-  const [selectedPost, setSelectedPost] = useState<number | null>(null)
-  const [showEditModal, setShowEditModal] = useState(false)
-  const [editingCaption, setEditingCaption] = useState("")
-  const { data } = useOnboarding()
+  const { posts, isLoading, error, refetch, updatePost, deletePost, publishPost } = usePosts()
+  const { toast } = useToast()
 
-  const generateCaption = (type: string) => {
-    const businessDesc = data.businessProfile.businessDescription
-    const cta =
-      data.brandRules.ctaPreference === "whatsapp"
-        ? "Escríbenos por WhatsApp"
-        : data.brandRules.ctaPreference === "dm"
-          ? "Envíanos un mensaje"
-          : "Agenda tu cita"
+  const [editingPost, setEditingPost] = useState<Post | null>(null)
+  const [editContent, setEditContent] = useState("")
+  const [editScheduledAt, setEditScheduledAt] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
 
-    if (type === "informativo") {
-      return `5 tips para aprovechar mejor ${businessDesc}. ${cta} para más información.`
-    } else if (type === "promocional") {
-      return `¡Promoción especial! Descubre nuestras ofertas en ${businessDesc}. ${cta} hoy mismo.`
-    } else {
-      return `Story: Detrás de cámaras mostrando nuestro trabajo diario. ${cta}`
+  const handleEdit = (post: Post) => {
+    setEditingPost(post)
+    setEditContent(post.content)
+    setEditScheduledAt(post.scheduledAt ? new Date(post.scheduledAt).toISOString().slice(0, 16) : "")
+  }
+
+  const handleSaveEdit = async () => {
+    if (!editingPost) return
+
+    setIsSubmitting(true)
+    try {
+      await updatePost(editingPost.id, {
+        content: editContent,
+        scheduledAt: editScheduledAt || null,
+        status: editScheduledAt ? "scheduled" : "draft",
+      })
+      toast({ title: "Guardado", description: "Post actualizado correctamente" })
+      setEditingPost(null)
+      refetch()
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Error al guardar",
+        variant: "destructive",
+      })
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
-  const scheduledPosts = [
-    {
-      day: 0,
-      platform: "instagram",
-      caption: generateCaption("informativo"),
-      status: "programado",
-      time: "7:30 PM",
-    },
-    {
-      day: 1,
-      platform: "facebook",
-      caption: generateCaption("promocional"),
-      status: "programado",
-      time: "8:00 PM",
-    },
-    {
-      day: 2,
-      platform: "instagram",
-      caption: generateCaption("story"),
-      status: "programado",
-      time: "6:00 PM",
-    },
-    {
-      day: 3,
-      platform: "facebook",
-      caption: `Testimonios de clientes satisfechos con ${data.businessProfile.businessDescription}.`,
-      status: "publicado",
-      time: "7:45 PM",
-    },
-    {
-      day: 4,
-      platform: "instagram",
-      caption: generateCaption("informativo"),
-      status: "programado",
-      time: "8:15 PM",
-    },
-    {
-      day: 5,
-      platform: "instagram",
-      caption: "Story: Encuesta para nuestros seguidores ¿Qué contenido quieren ver?",
-      status: "programado",
-      time: "12:00 PM",
-    },
-    {
-      day: 6,
-      platform: "facebook",
-      caption: `Resumen semanal: Lo mejor de la semana en ${data.businessName}.`,
-      status: "programado",
-      time: "6:00 PM",
-    },
-  ]
-
-  const handleEdit = (index: number) => {
-    const post = scheduledPosts.find((p) => p.day === index)
-    if (post) {
-      setEditingCaption(post.caption)
-      setShowEditModal(true)
+  const handleDelete = async (postId: string) => {
+    try {
+      await deletePost(postId)
+      toast({ title: "Eliminado", description: "Post eliminado correctamente" })
+      setDeleteConfirmId(null)
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Error al eliminar",
+        variant: "destructive",
+      })
     }
+  }
+
+  const handlePublish = async (postId: string) => {
+    try {
+      const result = await publishPost(postId)
+      const success = result.instagram?.success || result.facebook?.success
+
+      if (success) {
+        toast({ title: "Publicado", description: "Tu contenido se ha publicado exitosamente" })
+      } else {
+        const errorMsg = result.instagram?.error || result.facebook?.error || "Error desconocido"
+        toast({ title: "Error al publicar", description: errorMsg, variant: "destructive" })
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Error al publicar",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const groupedPosts = {
+    draft: posts.filter((p) => p.status === "draft"),
+    scheduled: posts.filter((p) => p.status === "scheduled"),
+    published: posts.filter((p) => p.status === "published"),
+    failed: posts.filter((p) => p.status === "failed"),
   }
 
   return (
     <AuthGuard>
       <AppLayout>
-      <div className="flex gap-6">
-        {/* Main Calendar Area */}
-        <div className="flex-1 space-y-6">
-          <div>
-            <h1 className="text-3xl font-bold text-balance">Calendario</h1>
-            <p className="text-muted-foreground">Próximas 7 días de publicaciones programadas</p>
-          </div>
-
-          {/* Calendar Grid */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {weekDays.map((day, index) => {
-              const post = scheduledPosts.find((p) => p.day === index)
-              const isToday = index === 3
-
-              return (
-                <Card
-                  key={day}
-                  className={cn(
-                    "cursor-pointer transition-all hover:shadow-md",
-                    selectedPost === index && "ring-2 ring-primary",
-                  )}
-                  onClick={() => setSelectedPost(index)}
-                >
-                  <CardContent className="p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <div>
-                        <h3 className="font-semibold">{day}</h3>
-                        {isToday && (
-                          <Badge variant="default" className="mt-1 text-xs">
-                            Hoy
-                          </Badge>
-                        )}
-                      </div>
-                      {post && (
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
-                          {post.platform === "instagram" ? (
-                            <Instagram className="h-4 w-4 text-primary" />
-                          ) : (
-                            <Facebook className="h-4 w-4 text-primary" />
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {post ? (
-                      <div className="space-y-3">
-                        <div className="rounded-md bg-muted/50 p-3">
-                          <p className="line-clamp-2 text-sm leading-relaxed">{post.caption}</p>
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{post.time}</span>
-                          <Badge variant={post.status === "publicado" ? "default" : "secondary"} className="text-xs">
-                            {post.status === "publicado" ? "Publicado" : "Programado"}
-                          </Badge>
-                        </div>
-
-                        {post.status === "programado" && (
-                          <div className="flex gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="flex-1 gap-1 bg-transparent"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                handleEdit(index)
-                              }}
-                            >
-                              <Edit className="h-3 w-3" />
-                              Editar
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="gap-1 bg-transparent"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <Pause className="h-3 w-3" />
-                              Pausar
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex h-32 items-center justify-center rounded-md border-2 border-dashed">
-                        <p className="text-xs text-muted-foreground">Sin publicaciones</p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex flex-wrap gap-3">
-            <Button variant="outline" className="gap-2 bg-transparent">
-              <CalendarIcon className="h-4 w-4" />
-              Reprogramar todo
-            </Button>
-            <Button variant="outline">Ver mes completo</Button>
-          </div>
-        </div>
-
-        {selectedPost !== null && scheduledPosts.find((p) => p.day === selectedPost) && (
-          <Card className="sticky top-20 hidden h-fit w-80 lg:block">
-            <CardContent className="p-6">
-              <h3 className="mb-4 font-semibold">Vista rápida</h3>
-              {(() => {
-                const post = scheduledPosts.find((p) => p.day === selectedPost)
-                if (!post) return null
-
-                return (
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2">
-                      {post.platform === "instagram" ? (
-                        <Instagram className="h-5 w-5 text-pink-500" />
-                      ) : (
-                        <Facebook className="h-5 w-5 text-blue-600" />
-                      )}
-                      <span className="text-sm font-medium capitalize">{post.platform}</span>
-                      <Badge variant="secondary" className="text-xs">
-                        {post.status === "publicado" ? "Publicado" : "Programado"}
-                      </Badge>
-                    </div>
-
-                    <div className="aspect-square overflow-hidden rounded-lg bg-muted/50">
-                      <div className="flex h-full items-center justify-center">
-                        <ImageIcon className="h-12 w-12 text-muted-foreground" />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Texto del post</Label>
-                      <p className="text-sm leading-relaxed">{post.caption}</p>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Programado para</Label>
-                      <p className="text-sm font-medium">
-                        {weekDays[post.day]} a las {post.time}
-                      </p>
-                    </div>
-
-                    {post.status === "programado" && (
-                      <div className="space-y-2 pt-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="w-full gap-2 bg-transparent"
-                          onClick={() => handleEdit(selectedPost)}
-                        >
-                          <Edit className="h-3 w-3" />
-                          Editar texto
-                        </Button>
-                        <Button variant="outline" size="sm" className="w-full gap-2 bg-transparent">
-                          <Pause className="h-3 w-3" />
-                          Pausar publicación
-                        </Button>
-                        <Button variant="outline" size="sm" className="w-full gap-2 bg-transparent">
-                          <CalendarIcon className="h-3 w-3" />
-                          Reprogramar
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )
-              })()}
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      <Dialog open={showEditModal} onOpenChange={setShowEditModal}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Editar texto del post</DialogTitle>
-            <DialogDescription>Modifica el contenido antes de publicar</DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Texto del post</Label>
-              <Textarea
-                value={editingCaption}
-                onChange={(e) => setEditingCaption(e.target.value)}
-                rows={6}
-                className="resize-none"
-              />
-              <p className="text-xs text-muted-foreground">{editingCaption.length} caracteres</p>
+        <div className="space-y-6">
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-balance">Calendario de publicaciones</h1>
+              <p className="text-muted-foreground">Gestiona y programa tus publicaciones</p>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading}>
+                <RefreshCw className={cn("h-4 w-4 mr-2", isLoading && "animate-spin")} />
+                Actualizar
+              </Button>
+              <CreatePostDialog onSuccess={refetch} />
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowEditModal(false)}>
-              Cancelar
-            </Button>
-            <Button onClick={() => setShowEditModal(false)}>Guardar cambios</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          {isLoading && (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              <span className="ml-2 text-muted-foreground">Cargando posts...</span>
+            </div>
+          )}
+
+          {!isLoading && posts.length === 0 && (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-12">
+                <Clock className="h-12 w-12 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-medium mb-2">No tienes publicaciones</h3>
+                <p className="text-muted-foreground text-center mb-4">
+                  Crea tu primera publicación para comenzar a gestionar tu contenido
+                </p>
+                <CreatePostDialog
+                  trigger={
+                    <Button>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Crear primera publicación
+                    </Button>
+                  }
+                  onSuccess={refetch}
+                />
+              </CardContent>
+            </Card>
+          )}
+
+          {!isLoading && posts.length > 0 && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Drafts */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Edit className="h-5 w-5" />
+                    Borradores ({groupedPosts.draft.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {groupedPosts.draft.length === 0 && (
+                    <p className="text-muted-foreground text-sm">No hay borradores</p>
+                  )}
+                  {groupedPosts.draft.map((post) => (
+                    <div key={post.id} className="border rounded-lg p-3 space-y-2">
+                      <div className="flex items-start justify-between">
+                        {getPlatformIcon(post.platform)}
+                        {getStatusBadge(post.status)}
+                      </div>
+                      <p className="text-sm line-clamp-2">{post.content}</p>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={() => handleEdit(post)}>
+                          <Edit className="h-3 w-3 mr-1" />
+                          Editar
+                        </Button>
+                        <Button size="sm" onClick={() => handlePublish(post.id)}>
+                          <Send className="h-3 w-3 mr-1" />
+                          Publicar
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setDeleteConfirmId(post.id)}>
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {/* Scheduled */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Clock className="h-5 w-5" />
+                    Programados ({groupedPosts.scheduled.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {groupedPosts.scheduled.length === 0 && (
+                    <p className="text-muted-foreground text-sm">No hay posts programados</p>
+                  )}
+                  {groupedPosts.scheduled.map((post) => (
+                    <div key={post.id} className="border rounded-lg p-3 space-y-2">
+                      <div className="flex items-start justify-between">
+                        {getPlatformIcon(post.platform)}
+                        {getStatusBadge(post.status)}
+                      </div>
+                      <p className="text-sm line-clamp-2">{post.content}</p>
+                      {post.scheduledAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Programado: {new Date(post.scheduledAt).toLocaleString()}
+                        </p>
+                      )}
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={() => handleEdit(post)}>
+                          <Edit className="h-3 w-3 mr-1" />
+                          Editar
+                        </Button>
+                        <Button size="sm" onClick={() => handlePublish(post.id)}>
+                          <Send className="h-3 w-3 mr-1" />
+                          Publicar ahora
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {/* Published */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-green-600">
+                    <Send className="h-5 w-5" />
+                    Publicados ({groupedPosts.published.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {groupedPosts.published.length === 0 && (
+                    <p className="text-muted-foreground text-sm">No hay posts publicados</p>
+                  )}
+                  {groupedPosts.published.map((post) => (
+                    <div key={post.id} className="border rounded-lg p-3 space-y-2 bg-green-50 dark:bg-green-950">
+                      <div className="flex items-start justify-between">
+                        {getPlatformIcon(post.platform)}
+                        {getStatusBadge(post.status)}
+                      </div>
+                      <p className="text-sm line-clamp-2">{post.content}</p>
+                      {post.publishedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Publicado: {new Date(post.publishedAt).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              {/* Failed */}
+              {groupedPosts.failed.length > 0 && (
+                <Card className="border-destructive">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-destructive">
+                      <AlertCircle className="h-5 w-5" />
+                      Con errores ({groupedPosts.failed.length})
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {groupedPosts.failed.map((post) => (
+                      <div key={post.id} className="border border-destructive rounded-lg p-3 space-y-2">
+                        <div className="flex items-start justify-between">
+                          {getPlatformIcon(post.platform)}
+                          {getStatusBadge(post.status)}
+                        </div>
+                        <p className="text-sm line-clamp-2">{post.content}</p>
+                        {post.errorMessage && (
+                          <p className="text-xs text-destructive">{post.errorMessage}</p>
+                        )}
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="outline" onClick={() => handleEdit(post)}>
+                            Editar
+                          </Button>
+                          <Button size="sm" onClick={() => handlePublish(post.id)}>
+                            Reintentar
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setDeleteConfirmId(post.id)}>
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* Edit Dialog */}
+          <Dialog open={!!editingPost} onOpenChange={(open) => !open && setEditingPost(null)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Editar publicación</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label>Contenido</Label>
+                  <Textarea
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    rows={5}
+                    maxLength={2200}
+                  />
+                  <p className="text-xs text-muted-foreground text-right">
+                    {editContent.length}/2200 caracteres
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Programar para (opcional)</Label>
+                  <Input
+                    type="datetime-local"
+                    value={editScheduledAt}
+                    onChange={(e) => setEditScheduledAt(e.target.value)}
+                    min={new Date().toISOString().slice(0, 16)}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setEditingPost(null)}>
+                  Cancelar
+                </Button>
+                <Button onClick={handleSaveEdit} disabled={isSubmitting}>
+                  {isSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  Guardar
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Delete Confirmation */}
+          <AlertDialog open={!!deleteConfirmId} onOpenChange={(open) => !open && setDeleteConfirmId(null)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>¿Eliminar publicación?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Esta acción no se puede deshacer. El post será eliminado permanentemente.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground"
+                  onClick={() => deleteConfirmId && handleDelete(deleteConfirmId)}
+                >
+                  Eliminar
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </AppLayout>
     </AuthGuard>
   )
-}
-
-function cn(...classes: (string | boolean | undefined)[]) {
-  return classes.filter(Boolean).join(" ")
 }

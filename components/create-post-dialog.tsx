@@ -1,0 +1,180 @@
+"use client"
+
+import { useState } from "react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
+import { useToast } from "@/hooks/use-toast"
+import { usePosts } from "@/hooks/use-posts"
+import { Plus, Instagram, Facebook, Send, Clock, Loader2 } from "lucide-react"
+import { cn } from "@/lib/utils"
+
+interface CreatePostDialogProps {
+  trigger?: React.ReactNode
+  onSuccess?: () => void
+}
+
+export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) {
+  const [open, setOpen] = useState(false)
+  const [platform, setPlatform] = useState<"instagram" | "facebook" | "both">("both")
+  const [content, setContent] = useState("")
+  const [scheduledAt, setScheduledAt] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [publishNow, setPublishNow] = useState(false)
+
+  const { toast } = useToast()
+  const { createPost, publishPost } = usePosts()
+
+  const handleSubmit = async (immediate: boolean) => {
+    if (!content.trim()) {
+      toast({ title: "Error", description: "El contenido no puede estar vacío", variant: "destructive" })
+      return
+    }
+
+    setIsSubmitting(true)
+    setPublishNow(immediate)
+
+    try {
+      const post = await createPost({
+        platform,
+        content: content.trim(),
+        scheduledAt: scheduledAt || undefined,
+      })
+
+      if (immediate) {
+        const result = await publishPost(post.id)
+        const success = result.instagram?.success || result.facebook?.success
+        
+        if (success) {
+          toast({ title: "Publicado", description: "Tu contenido se ha publicado exitosamente" })
+        } else {
+          const errorMsg = result.instagram?.error || result.facebook?.error || "Error desconocido"
+          toast({ title: "Error al publicar", description: errorMsg, variant: "destructive" })
+        }
+      } else if (scheduledAt) {
+        toast({ title: "Programado", description: `Post programado para ${new Date(scheduledAt).toLocaleString()}` })
+      } else {
+        toast({ title: "Guardado", description: "Post guardado como borrador" })
+      }
+
+      setContent("")
+      setScheduledAt("")
+      setOpen(false)
+      onSuccess?.()
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Error al crear el post",
+        variant: "destructive",
+      })
+    } finally {
+      setIsSubmitting(false)
+      setPublishNow(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {trigger || (
+          <Button>
+            <Plus className="h-4 w-4 mr-2" />
+            Nuevo post
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-[500px]">
+        <DialogHeader>
+          <DialogTitle>Crear publicación</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          <div className="space-y-2">
+            <Label>Plataforma</Label>
+            <Select value={platform} onValueChange={(v) => setPlatform(v as typeof platform)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="both">
+                  <div className="flex items-center gap-2">
+                    <Instagram className="h-4 w-4 text-pink-500" />
+                    <Facebook className="h-4 w-4 text-blue-500" />
+                    <span>Ambas plataformas</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="instagram">
+                  <div className="flex items-center gap-2">
+                    <Instagram className="h-4 w-4 text-pink-500" />
+                    <span>Solo Instagram</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="facebook">
+                  <div className="flex items-center gap-2">
+                    <Facebook className="h-4 w-4 text-blue-500" />
+                    <span>Solo Facebook</span>
+                  </div>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Contenido</Label>
+            <Textarea
+              placeholder="Escribe tu publicación aquí..."
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              rows={5}
+              maxLength={2200}
+            />
+            <p className="text-xs text-muted-foreground text-right">
+              {content.length}/2200 caracteres
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Programar para (opcional)</Label>
+            <Input
+              type="datetime-local"
+              value={scheduledAt}
+              onChange={(e) => setScheduledAt(e.target.value)}
+              min={new Date().toISOString().slice(0, 16)}
+            />
+          </div>
+
+          <div className="flex gap-2 pt-4">
+            <Button
+              variant="outline"
+              className="flex-1"
+              onClick={() => handleSubmit(false)}
+              disabled={isSubmitting}
+            >
+              {isSubmitting && !publishNow ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Clock className="h-4 w-4 mr-2" />
+              )}
+              {scheduledAt ? "Programar" : "Guardar borrador"}
+            </Button>
+            <Button
+              className="flex-1"
+              onClick={() => handleSubmit(true)}
+              disabled={isSubmitting}
+            >
+              {isSubmitting && publishNow ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4 mr-2" />
+              )}
+              Publicar ahora
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

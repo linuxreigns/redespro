@@ -5,6 +5,7 @@ import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integra
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
 import { getAllSocialInsights } from "./meta/insightsService";
+import { createPost, getUserPosts, updatePost, deletePost, publishScheduledPost, processPendingPosts } from "./meta/publishService";
 import { generateContent } from "./ai/contentGenerator";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS } from "../shared/models/auth";
@@ -113,6 +114,102 @@ async function main() {
     }
   });
 
+  // Posts endpoints
+  server.get("/api/posts", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const posts = await getUserPosts(userId);
+      res.json({ posts });
+    } catch (error) {
+      console.error("Error fetching posts:", error);
+      res.status(500).json({ error: "Error al obtener posts" });
+    }
+  });
+
+  server.post("/api/posts", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const { platform, content, mediaUrls, scheduledAt } = req.body;
+
+      if (!platform || !content) {
+        return res.status(400).json({ error: "Plataforma y contenido son requeridos" });
+      }
+
+      const post = await createPost(userId, {
+        platform,
+        content,
+        mediaUrls,
+        scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
+      });
+
+      res.json({ post });
+    } catch (error) {
+      console.error("Error creating post:", error);
+      res.status(500).json({ error: "Error al crear post" });
+    }
+  });
+
+  server.put("/api/posts/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const { id } = req.params;
+      const { content, mediaUrls, scheduledAt, status } = req.body;
+
+      const post = await updatePost(id, userId, {
+        content,
+        mediaUrls,
+        scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
+        status,
+      });
+
+      if (!post) {
+        return res.status(404).json({ error: "Post no encontrado" });
+      }
+
+      res.json({ post });
+    } catch (error) {
+      console.error("Error updating post:", error);
+      res.status(500).json({ error: "Error al actualizar post" });
+    }
+  });
+
+  server.delete("/api/posts/:id", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      await deletePost(req.params.id, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting post:", error);
+      res.status(500).json({ error: "Error al eliminar post" });
+    }
+  });
+
+  server.post("/api/posts/:id/publish", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const result = await publishScheduledPost(req.params.id, userId);
+      
+      if (result.instagram?.error === "Post no encontrado" || result.facebook?.error === "Post no encontrado") {
+        return res.status(404).json({ error: "Post no encontrado" });
+      }
+      
+      res.json({ result });
+    } catch (error) {
+      console.error("Error publishing post:", error);
+      res.status(500).json({ error: "Error al publicar" });
+    }
+  });
+
   server.get("/api/billing/subscription", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
@@ -194,6 +291,15 @@ async function main() {
   server.listen(port, hostname, () => {
     console.log(`> Ready on http://${hostname}:${port}`);
   });
+
+  // Process scheduled posts every minute
+  setInterval(async () => {
+    try {
+      await processPendingPosts();
+    } catch (error) {
+      console.error("Error processing scheduled posts:", error);
+    }
+  }, 60000);
 }
 
 main().catch((err) => {

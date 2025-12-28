@@ -134,6 +134,23 @@ app/
   - Fallback to demo data when not connected
   - Dashboard, Reports, and Recommendations show real data when available
 
+### Automatic Publishing System
+- **Publishing Service**: `server/meta/publishService.ts` - Handles Instagram and Facebook publishing
+- **Instagram Publishing**: Uses Container API (upload media → create container → publish)
+- **Facebook Publishing**: Direct posting to page feed or photos endpoint
+- **Scheduled Posts**: Stored in `scheduled_posts` database table
+- **Auto-processing**: Server checks for scheduled posts every minute
+- **API Endpoints**:
+  - GET `/api/posts` - List user's posts
+  - POST `/api/posts` - Create new post (draft or scheduled)
+  - PUT `/api/posts/:id` - Update post content/schedule
+  - DELETE `/api/posts/:id` - Delete post
+  - POST `/api/posts/:id/publish` - Immediately publish a post
+- **Components**:
+  - `hooks/use-posts.ts` - React hook for post management
+  - `components/create-post-dialog.tsx` - UI for creating posts
+  - `app/calendario/page.tsx` - Calendar view with post management
+
 ### Key npm Packages
 - `next`: 16.0.10 - React framework
 - `react`: 19.2.0 - UI library

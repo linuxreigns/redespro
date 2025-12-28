@@ -100,3 +100,27 @@ export const socialConnections = pgTable("social_connections", {
 
 export type SocialConnection = typeof socialConnections.$inferSelect;
 export type InsertSocialConnection = typeof socialConnections.$inferInsert;
+
+// Scheduled posts table
+export type PostStatus = "draft" | "scheduled" | "publishing" | "published" | "failed";
+export type PostPlatform = "instagram" | "facebook" | "both";
+
+export const scheduledPosts = pgTable("scheduled_posts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  platform: varchar("platform", { length: 20 }).notNull().$type<PostPlatform>(),
+  content: varchar("content", { length: 2200 }).notNull(),
+  mediaUrls: jsonb("media_urls").$type<string[]>(),
+  scheduledAt: timestamp("scheduled_at"),
+  publishedAt: timestamp("published_at"),
+  status: varchar("status", { length: 20 }).notNull().$type<PostStatus>().default("draft"),
+  instagramPostId: varchar("instagram_post_id"),
+  facebookPostId: varchar("facebook_post_id"),
+  errorMessage: varchar("error_message", { length: 500 }),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export type ScheduledPost = typeof scheduledPosts.$inferSelect;
+export type InsertScheduledPost = typeof scheduledPosts.$inferInsert;
