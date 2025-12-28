@@ -5,14 +5,15 @@
 Redes Pro is a SaaS platform for automated social media management, specifically designed for small businesses in Latin America. The application provides AI-powered marketing recommendations, content scheduling for Instagram and Facebook, weekly reporting, and subscription billing. It's built as a Progressive Web App (PWA) with offline capabilities and can be installed as a native app on mobile devices.
 
 Key features include:
+- 30-day free trial with automatic subscription prompts
 - 6-step personalized onboarding flow
 - Dashboard with KPIs and social media analytics
 - Weekly marketing plan with automatic content distribution
 - Visual calendar for scheduling posts
 - AI-powered recommendations based on performance analysis
 - Weekly reports with insights and next steps
-- Subscription plans (Starter $49/Pro $99) with Pagadito payment integration ready
-- Instagram and Facebook connection flow
+- Subscription plans (Starter $49/Pro $99) with WooCommerce payment integration
+- Instagram and Facebook connection flow via Meta OAuth
 
 ## User Preferences
 
