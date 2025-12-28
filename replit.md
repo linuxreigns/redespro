@@ -120,6 +120,20 @@ app/
   - POST `/api/upload` - Upload files
   - GET `/uploads/:userId/:filename` - Retrieve files
 
+### Real Social Media Data Integration
+- **Meta Graph API v21.0**: Fetches real Instagram and Facebook data
+- **Instagram Metrics**: Followers, reach, impressions, profile views, engagement rate, recent posts
+- **Facebook Metrics**: Page likes, followers, impressions, post engagements, recent posts
+- **Data Flow**: Connection tokens stored → API calls fetch real data → Dashboard displays live metrics
+- **Components**:
+  - `server/meta/insightsService.ts` - Backend service for Meta API calls
+  - `hooks/use-social-insights.ts` - React hook for fetching insights
+- **API Endpoint**: GET `/api/social/insights` - Returns combined Instagram/Facebook metrics
+- **Features**:
+  - Real-time data refresh
+  - Fallback to demo data when not connected
+  - Dashboard, Reports, and Recommendations show real data when available
+
 ### Key npm Packages
 - `next`: 16.0.10 - React framework
 - `react`: 19.2.0 - UI library

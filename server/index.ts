@@ -4,6 +4,7 @@ import fileUpload from "express-fileupload";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
+import { getAllSocialInsights } from "./meta/insightsService";
 import { generateContent } from "./ai/contentGenerator";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS } from "../shared/models/auth";
@@ -41,6 +42,21 @@ async function main() {
   server.get("/api/social/connections", isAuthenticated, getSocialConnections);
   server.delete("/api/social/instagram/disconnect", isAuthenticated, disconnectSocial);
   server.delete("/api/social/facebook/disconnect", isAuthenticated, disconnectSocial);
+
+  server.get("/api/social/insights", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "No autenticado" });
+      }
+
+      const insights = await getAllSocialInsights(userId);
+      res.json(insights);
+    } catch (error) {
+      console.error("Error fetching social insights:", error);
+      res.status(500).json({ error: "Error al obtener métricas" });
+    }
+  });
 
   // Upload endpoint
   server.post("/api/upload", isAuthenticated, async (req: any, res) => {
