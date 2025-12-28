@@ -31,10 +31,13 @@ async function main() {
   await setupAuth(server);
   registerAuthRoutes(server);
 
-  server.get("/api/auth/:platform(instagram|facebook)/connect", isAuthenticated, getMetaAuthUrl);
-  server.get("/api/auth/:platform(instagram|facebook)/callback", isAuthenticated, handleMetaCallback);
+  server.get("/api/auth/instagram/connect", isAuthenticated, getMetaAuthUrl);
+  server.get("/api/auth/facebook/connect", isAuthenticated, getMetaAuthUrl);
+  server.get("/api/auth/instagram/callback", isAuthenticated, handleMetaCallback);
+  server.get("/api/auth/facebook/callback", isAuthenticated, handleMetaCallback);
   server.get("/api/social/connections", isAuthenticated, getSocialConnections);
-  server.delete("/api/social/:platform(instagram|facebook)/disconnect", isAuthenticated, disconnectSocial);
+  server.delete("/api/social/instagram/disconnect", isAuthenticated, disconnectSocial);
+  server.delete("/api/social/facebook/disconnect", isAuthenticated, disconnectSocial);
 
   server.get("/api/billing/subscription", isAuthenticated, async (req: any, res) => {
     try {

@@ -16,7 +16,7 @@ function getRedirectUri(req: Request, platform: "instagram" | "facebook") {
 }
 
 export function getMetaAuthUrl(req: Request, res: Response) {
-  const platform = req.params.platform as "instagram" | "facebook";
+  const platform = req.path.includes("instagram") ? "instagram" : "facebook";
   const redirectUri = getRedirectUri(req, platform);
   
   const scopes = platform === "instagram" 
@@ -37,10 +37,18 @@ export function getMetaAuthUrl(req: Request, res: Response) {
         "business_management"
       ];
 
-  const state = Buffer.from(JSON.stringify({ 
+  const nonce = crypto.randomUUID();
+  const stateData = {
     platform,
-    timestamp: Date.now() 
-  })).toString("base64");
+    nonce,
+    timestamp: Date.now(),
+  };
+  const state = Buffer.from(JSON.stringify(stateData)).toString("base64");
+
+  const session = (req as any).session;
+  if (session) {
+    session.oauthState = { nonce, timestamp: Date.now() };
+  }
 
   const authUrl = new URL("https://www.facebook.com/v21.0/dialog/oauth");
   authUrl.searchParams.set("client_id", META_APP_ID);
@@ -54,7 +62,7 @@ export function getMetaAuthUrl(req: Request, res: Response) {
 
 export async function handleMetaCallback(req: Request, res: Response) {
   const { code, state, error, error_description } = req.query;
-  const platform = req.params.platform as "instagram" | "facebook";
+  const platform = req.path.includes("instagram") ? "instagram" : "facebook";
 
   if (error) {
     console.error("Meta OAuth error:", error, error_description);
@@ -70,6 +78,28 @@ export async function handleMetaCallback(req: Request, res: Response) {
     if (!userId) {
       return res.redirect("/conectar-redes?error=No autenticado");
     }
+
+    const session = (req as any).session;
+    const storedState = session?.oauthState;
+    
+    let stateData: { nonce?: string; timestamp?: number } = {};
+    try {
+      stateData = JSON.parse(Buffer.from(state as string, "base64").toString("utf-8"));
+    } catch {
+      return res.redirect("/conectar-redes?error=Estado inválido");
+    }
+
+    if (!storedState || storedState.nonce !== stateData.nonce) {
+      console.error("OAuth state mismatch - possible CSRF attack");
+      return res.redirect("/conectar-redes?error=Solicitud inválida. Por favor intenta de nuevo.");
+    }
+
+    const stateAge = Date.now() - (stateData.timestamp || 0);
+    if (stateAge > 10 * 60 * 1000) {
+      return res.redirect("/conectar-redes?error=La solicitud expiró. Por favor intenta de nuevo.");
+    }
+
+    delete session.oauthState;
 
     const redirectUri = getRedirectUri(req, platform);
 
@@ -260,7 +290,7 @@ export async function getSocialConnections(req: Request, res: Response) {
 export async function disconnectSocial(req: Request, res: Response) {
   try {
     const userId = (req as any).user?.claims?.sub;
-    const platform = req.params.platform as "instagram" | "facebook";
+    const platform = req.path.includes("instagram") ? "instagram" : "facebook";
 
     if (!userId) {
       return res.status(401).json({ error: "No autenticado" });
