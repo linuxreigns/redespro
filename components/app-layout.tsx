@@ -25,8 +25,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Switch } from "@/components/ui/switch"
-import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { useOnboarding } from "@/lib/onboarding-context"
 import { useAuth } from "@/hooks/use-auth"
@@ -47,7 +45,6 @@ const navigation = [
 export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [demoMode, setDemoMode] = useState(true)
   const { data } = useOnboarding()
   const { user, logout } = useAuth()
 
@@ -93,18 +90,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-
-            <div className="flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
-              <Switch id="demo-mode" checked={demoMode} onCheckedChange={setDemoMode} />
-              <Label htmlFor="demo-mode" className="cursor-pointer text-sm font-medium">
-                {demoMode ? "Modo Demo" : "Modo Real"}
-              </Label>
-              {!demoMode && (
-                <Badge variant="outline" className="text-xs">
-                  Próximamente
-                </Badge>
-              )}
-            </div>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
