@@ -20,7 +20,7 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { toast } from "sonner"
@@ -39,6 +39,22 @@ interface ConnectionsState {
 }
 
 export default function ConectarRedesPage() {
+  return (
+    <Suspense fallback={
+      <AuthGuard>
+        <AppLayout>
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        </AppLayout>
+      </AuthGuard>
+    }>
+      <ConectarRedesContent />
+    </Suspense>
+  )
+}
+
+function ConectarRedesContent() {
   const [connections, setConnections] = useState<ConnectionsState>({
     instagram: null,
     facebook: null,
