@@ -14,6 +14,14 @@ interface SubscriptionData {
   cancelAt: string | null;
 }
 
+interface TrialData {
+  startedAt: string;
+  endsAt: string;
+  daysRemaining: number;
+  isExpired: boolean;
+  isActive: boolean;
+}
+
 interface PlanInfo {
   productId: number;
   plan: string;
@@ -25,6 +33,7 @@ interface PlanInfo {
 interface SubscriptionResponse {
   hasSubscription: boolean;
   subscription: SubscriptionData | null;
+  trial: TrialData | null;
   plans: PlanInfo[];
 }
 
@@ -65,6 +74,7 @@ export function useSubscription() {
   return {
     subscription: data?.subscription || null,
     hasSubscription: data?.hasSubscription || false,
+    trial: data?.trial || null,
     plans: data?.plans || [],
     isLoading,
     error,
@@ -73,6 +83,20 @@ export function useSubscription() {
       setError(null);
     },
   };
+}
+
+export function getTrialStatusLabel(trial: TrialData | null): { label: string; color: string } {
+  if (!trial) return { label: "", color: "" };
+  
+  if (trial.isExpired) {
+    return { label: "Prueba expirada", color: "text-red-600 bg-red-100" };
+  }
+  
+  if (trial.daysRemaining <= 7) {
+    return { label: `${trial.daysRemaining} días restantes`, color: "text-orange-600 bg-orange-100" };
+  }
+  
+  return { label: `${trial.daysRemaining} días restantes`, color: "text-blue-600 bg-blue-100" };
 }
 
 export function formatPlanName(plan: string, interval: string): string {

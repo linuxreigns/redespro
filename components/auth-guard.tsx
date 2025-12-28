@@ -4,6 +4,8 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/hooks/use-auth"
 import { Loader2 } from "lucide-react"
+import { TrialBanner } from "./trial-banner"
+import { TrialExpiredModal } from "./trial-expired-modal"
 
 interface AuthGuardProps {
   children: React.ReactNode
@@ -41,5 +43,11 @@ export function AuthGuard({ children }: AuthGuardProps) {
     )
   }
 
-  return <>{children}</>
+  return (
+    <>
+      <TrialBanner />
+      {children}
+      <TrialExpiredModal />
+    </>
+  )
 }
