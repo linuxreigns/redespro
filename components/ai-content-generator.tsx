@@ -1,0 +1,211 @@
+"use client";
+
+import { useState } from "react";
+import { useAIContent } from "@/hooks/use-ai-content";
+import { useOnboarding } from "@/lib/onboarding-context";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Sparkles, Copy, RefreshCw, Check } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+interface AIContentGeneratorProps {
+  contentType: "caption" | "post" | "story";
+  buttonText?: string;
+  variant?: "default" | "outline" | "secondary";
+  size?: "default" | "sm" | "lg";
+}
+
+export function AIContentGenerator({
+  contentType,
+  buttonText = "Generar con IA",
+  variant = "outline",
+  size = "default",
+}: AIContentGeneratorProps) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const { data } = useOnboarding();
+  const { content, loading, error, generateContent, clearContent } =
+    useAIContent();
+  const { toast } = useToast();
+
+  const contentTypeLabels = {
+    caption: "Caption Instagram/Facebook",
+    post: "Post largo",
+    story: "Story Text",
+  };
+
+  const handleGenerate = async () => {
+    try {
+      await generateContent({
+        businessType: data.businessProfile.businessType,
+        businessDescription: data.businessProfile.businessDescription,
+        objective: data.businessProfile.objective,
+        tone: data.brandRules.tone,
+        contentType,
+        includeHashtags: true,
+        includeEmojis: true,
+      });
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: "No pudimos generar el contenido. Intenta de nuevo.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCopy = () => {
+    if (content) {
+      navigator.clipboard.writeText(content);
+      setCopied(true);
+      toast({
+        title: "Copiado",
+        description: "El contenido ha sido copiado al portapapeles",
+      });
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleClose = () => {
+    clearContent();
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <Button
+        onClick={() => setOpen(true)}
+        variant={variant}
+        size={size}
+        className="gap-2"
+      >
+        <Sparkles className="h-4 w-4" />
+        {buttonText}
+      </Button>
+
+      <Dialog open={open} onOpenChange={handleClose}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-yellow-500" />
+              Generador de contenido con IA
+            </DialogTitle>
+            <DialogDescription>
+              Genera {contentTypeLabels[contentType].toLowerCase()} automáticamente
+              basado en el perfil de tu negocio
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* Info Cards */}
+            <div className="grid grid-cols-2 gap-2 text-sm">
+              <div className="rounded-lg bg-muted p-2">
+                <p className="text-muted-foreground text-xs">Negocio</p>
+                <p className="font-medium line-clamp-1">
+                  {data.businessProfile.businessType}
+                </p>
+              </div>
+              <div className="rounded-lg bg-muted p-2">
+                <p className="text-muted-foreground text-xs">Tono</p>
+                <p className="font-medium capitalize">{data.brandRules.tone}</p>
+              </div>
+            </div>
+
+            {/* Content Display */}
+            {content ? (
+              <Card className="border-green-200 bg-green-50">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">
+                      {contentTypeLabels[contentType]}
+                    </CardTitle>
+                    <Badge variant="outline" className="bg-green-100 text-green-800">
+                      Generado
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <Textarea
+                    value={content}
+                    readOnly
+                    className="min-h-[150px] resize-none bg-white"
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={handleCopy}
+                      variant="secondary"
+                      className="flex-1 gap-2"
+                    >
+                      {copied ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )}
+                      {copied ? "Copiado" : "Copiar"}
+                    </Button>
+                    <Button
+                      onClick={handleGenerate}
+                      variant="outline"
+                      className="gap-2"
+                      disabled={loading}
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      Regenerar
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : error ? (
+              <Card className="border-red-200 bg-red-50">
+                <CardContent className="pt-6">
+                  <p className="text-sm text-red-800">{error}</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card>
+                <CardContent className="pt-6">
+                  <p className="text-sm text-muted-foreground text-center">
+                    Haz clic en generar para crear contenido con IA
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex gap-2 pt-2">
+              <Button
+                onClick={handleGenerate}
+                disabled={loading}
+                className="flex-1 gap-2"
+              >
+                {loading ? (
+                  <>
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    Generando...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generar contenido
+                  </>
+                )}
+              </Button>
+              <Button onClick={handleClose} variant="outline">
+                Cerrar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

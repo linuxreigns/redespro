@@ -92,6 +92,18 @@ app/
 - **Passport.js**: Authentication middleware
 - **express-session**: Session management with PostgreSQL store
 
+### AI Content Generation
+- **OpenAI Integration**: Uses GPT-4o-mini for content creation
+- **Features**: 
+  - Automatic caption generation for Instagram/Facebook
+  - Long-form post generation
+  - Story text generation
+  - Configurable tone (professional/friendly)
+  - Optional hashtags and emoji inclusion
+  - Contextual generation based on business profile
+- **API Endpoint**: POST `/api/ai/generate-content`
+- **Component**: `AIContentGenerator` with dialog UI for content generation
+
 ### Key npm Packages
 - `next`: 16.0.10 - React framework
 - `react`: 19.2.0 - UI library
@@ -101,3 +113,4 @@ app/
 - `recharts`: Charting library
 - `date-fns`: Date manipulation
 - `zod`: Schema validation
+- `openai`: Official OpenAI API client for content generation

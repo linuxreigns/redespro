@@ -18,6 +18,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useOnboarding } from "@/lib/onboarding-context"
+import { AIContentGenerator } from "@/components/ai-content-generator"
 
 export default function PlanPage() {
   const [showEditModal, setShowEditModal] = useState(false)
@@ -143,11 +144,12 @@ export default function PlanPage() {
             <h3 className="font-semibold">¿Todo listo?</h3>
             <p className="text-sm text-muted-foreground">Activa este plan y comienza a publicar automáticamente</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="lg" className="gap-2 bg-transparent" onClick={() => setShowEditModal(true)}>
               <Settings className="h-4 w-4" />
               Editar detalles
             </Button>
+            <AIContentGenerator contentType="post" buttonText="Generar contenido" size="lg" />
             <Button size="lg" className="sm:w-auto">
               Activar plan
             </Button>

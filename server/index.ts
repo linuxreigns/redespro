@@ -3,6 +3,7 @@ import next from "next";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
+import { generateContent } from "./ai/contentGenerator";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
@@ -38,6 +39,32 @@ async function main() {
   server.get("/api/social/connections", isAuthenticated, getSocialConnections);
   server.delete("/api/social/instagram/disconnect", isAuthenticated, disconnectSocial);
   server.delete("/api/social/facebook/disconnect", isAuthenticated, disconnectSocial);
+
+  server.post("/api/ai/generate-content", isAuthenticated, async (req: any, res) => {
+    try {
+      const { businessType, businessDescription, objective, tone, industry, contentType, includeHashtags, includeEmojis } = req.body;
+
+      if (!contentType || !businessType || !businessDescription || !objective || !tone) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const content = await generateContent({
+        businessType,
+        businessDescription,
+        objective,
+        tone,
+        industry,
+        contentType,
+        includeHashtags: includeHashtags !== false,
+        includeEmojis: includeEmojis !== false,
+      });
+
+      res.json({ content });
+    } catch (error) {
+      console.error("Content generation error:", error);
+      res.status(500).json({ error: "Failed to generate content" });
+    }
+  });
 
   server.get("/api/billing/subscription", isAuthenticated, async (req: any, res) => {
     try {
