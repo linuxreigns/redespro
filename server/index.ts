@@ -51,15 +51,54 @@ const uploadLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Double Submit Cookie CSRF protection
+// Double Submit Cookie CSRF protection with origin validation
 function generateCsrfToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
 
+function validateOrigin(req: any): boolean {
+  const origin = req.headers.origin;
+  const referer = req.headers.referer;
+  const host = req.headers["x-forwarded-host"] || req.headers.host;
+  
+  if (!origin && !referer) {
+    return true;
+  }
+  
+  const allowedHost = host?.split(":")[0];
+  
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      if (originUrl.hostname !== allowedHost && !originUrl.hostname.endsWith(".replit.dev")) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  
+  if (referer && !origin) {
+    try {
+      const refererUrl = new URL(referer);
+      if (refererUrl.hostname !== allowedHost && !refererUrl.hostname.endsWith(".replit.dev")) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  
+  return true;
+}
+
 function verifyCsrfToken(req: any, res: any, next: any) {
-  // Skip CSRF for safe methods
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     return next();
+  }
+  
+  if (!validateOrigin(req)) {
+    return res.status(403).json({ error: "Origen no permitido" });
   }
   
   const cookieToken = req.cookies?.csrfToken;
@@ -109,10 +148,10 @@ async function main() {
   await setupAuth(server);
   registerAuthRoutes(server);
 
-  server.get("/api/auth/instagram/connect", isAuthenticated, getMetaAuthUrl);
-  server.get("/api/auth/facebook/connect", isAuthenticated, getMetaAuthUrl);
-  server.get("/api/auth/instagram/callback", isAuthenticated, handleMetaCallback);
-  server.get("/api/auth/facebook/callback", isAuthenticated, handleMetaCallback);
+  server.get("/api/auth/instagram/connect", authLimiter, isAuthenticated, getMetaAuthUrl);
+  server.get("/api/auth/facebook/connect", authLimiter, isAuthenticated, getMetaAuthUrl);
+  server.get("/api/auth/instagram/callback", authLimiter, isAuthenticated, handleMetaCallback);
+  server.get("/api/auth/facebook/callback", authLimiter, isAuthenticated, handleMetaCallback);
   server.get("/api/social/connections", isAuthenticated, getSocialConnections);
   server.delete("/api/social/instagram/disconnect", verifyCsrfToken, isAuthenticated, disconnectSocial);
   server.delete("/api/social/facebook/disconnect", verifyCsrfToken, isAuthenticated, disconnectSocial);
@@ -162,14 +201,44 @@ async function main() {
         });
       }
       
-      // Validate MIME type
+      // Validate MIME type from client
       if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
         return res.status(400).json({ 
           error: `Tipo MIME no permitido. Usa imágenes (JPEG, PNG, GIF, WebP) o videos (MP4, MOV)` 
         });
       }
       
-      // Validate file size (already handled by express-fileupload, but double check)
+      // Server-side MIME validation using file content (magic bytes)
+      const { fileTypeFromBuffer } = await import("file-type");
+      const detectedType = await fileTypeFromBuffer(file.data);
+      
+      if (detectedType) {
+        const detectedMime = detectedType.mime;
+        if (!ALLOWED_MIME_TYPES.includes(detectedMime)) {
+          return res.status(400).json({ 
+            error: `Contenido del archivo no permitido. El archivo parece ser ${detectedMime}` 
+          });
+        }
+        
+        // Verify extension matches detected type
+        const expectedExts: Record<string, string[]> = {
+          "image/jpeg": ["jpg", "jpeg"],
+          "image/png": ["png"],
+          "image/gif": ["gif"],
+          "image/webp": ["webp"],
+          "video/mp4": ["mp4"],
+          "video/quicktime": ["mov"],
+        };
+        
+        const validExts = expectedExts[detectedMime] || [];
+        if (validExts.length > 0 && !validExts.includes(ext)) {
+          return res.status(400).json({ 
+            error: `La extensión .${ext} no coincide con el contenido del archivo (${detectedMime})` 
+          });
+        }
+      }
+      
+      // Validate file size
       const maxSize = 50 * 1024 * 1024; // 50MB
       if (file.size > maxSize) {
         return res.status(400).json({ error: "El archivo excede el límite de 50MB" });

@@ -77,7 +77,7 @@ app/
   - Product ID 3389: Plan Pro Mensual ($99/mes)
   - Product ID 3390: Plan Starter Anual ($490/año)
   - Product ID 3391: Plan Pro Anual ($990/año)
-- **Meta APIs**: Instagram and Facebook connection (UI ready, integration pending)
+- **Meta APIs**: Instagram and Facebook connection via OAuth 2.0
 
 ### WooCommerce Webhook Integration
 - **Webhook endpoint**: POST /api/webhooks/woocommerce
@@ -151,6 +151,70 @@ app/
   - `components/create-post-dialog.tsx` - UI for creating posts
   - `app/calendario/page.tsx` - Calendar view with post management
 
+### Meta OAuth Integration
+
+#### Configuration Requirements
+1. **Meta Developer Console Setup**:
+   - Create app at [developers.facebook.com](https://developers.facebook.com)
+   - App type: "Business"
+   - Add products: Facebook Login for Business, Instagram Graph API, Pages API
+
+2. **OAuth Redirect URIs** (configure in Meta Developer Console):
+   - `https://YOUR_DOMAIN/api/auth/instagram/callback`
+   - `https://YOUR_DOMAIN/api/auth/facebook/callback`
+
+3. **Required Permissions** (request in App Review):
+   - Instagram: `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `business_management`
+   - Facebook: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_read_user_content`, `business_management`
+
+4. **Environment Variables**:
+   - `META_APP_ID`: Facebook App ID
+   - `META_APP_SECRET`: Facebook App Secret
+   - `TOKEN_ENCRYPTION_KEY`: 64-character hex key for encrypting tokens at rest
+
+#### OAuth Flow
+1. User clicks "Connect Instagram/Facebook" → redirects to `/api/auth/{platform}/connect`
+2. Server generates OAuth URL with state (CSRF protection) → redirects to Facebook
+3. User authorizes permissions → Facebook redirects to callback with code
+4. Server exchanges code for short-lived token → exchanges for long-lived token (60 days)
+5. For Instagram: fetches page access token and Instagram Business Account ID
+6. Tokens encrypted with AES-256-GCM before storing in database
+7. User redirected back to `/conectar-redes` with success message
+
+#### Key Files
+- `server/meta/oauthHandler.ts` - OAuth flow, token exchange, connection storage
+- `server/meta/insightsService.ts` - Fetch metrics from Instagram/Facebook
+- `server/meta/publishService.ts` - Publish posts to platforms
+- `server/utils/encryption.ts` - Token encryption/decryption utilities
+- `app/conectar-redes/page.tsx` - Connection UI
+
+### Security Implementation
+
+#### CSRF Protection
+- Double Submit Cookie pattern with `X-CSRF-Token` header
+- Token endpoint: GET `/api/csrf-token` (sets HttpOnly cookie + returns token)
+- All POST/PUT/DELETE endpoints verify CSRF token
+- Frontend uses `csrfFetch()` helper from `hooks/use-csrf.ts`
+
+#### Rate Limiting
+- Auth endpoints: 100 requests per 15 minutes per IP
+- AI content generation: 10 requests per minute per IP
+- File uploads: 20 requests per minute per IP
+
+#### File Upload Security
+- MIME type validation (images: JPEG, PNG, GIF, WebP; videos: MP4, MOV)
+- Extension whitelist enforcement
+- 50MB file size limit
+
+#### XSS Prevention
+- Server-side content sanitization before storing in database
+- HTML entities escaped in user-generated content
+
+#### Token Security
+- Meta OAuth tokens encrypted at rest using AES-256-GCM
+- Encryption key derived from `TOKEN_ENCRYPTION_KEY` environment variable
+- Tokens decrypted only when needed for API calls
+
 ### Key npm Packages
 - `next`: 16.0.10 - React framework
 - `react`: 19.2.0 - UI library
@@ -161,3 +225,5 @@ app/
 - `date-fns`: Date manipulation
 - `zod`: Schema validation
 - `openai`: Official OpenAI API client for content generation
+- `express-rate-limit`: Rate limiting middleware
+- `cookie-parser`: Cookie parsing for CSRF protection
