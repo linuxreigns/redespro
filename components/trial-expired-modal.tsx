@@ -70,12 +70,19 @@ export function TrialExpiredModal() {
     setOpen(false);
   };
 
+  const handleOpenChange = (isOpen: boolean) => {
+    if (!isOpen) {
+      setDismissedSession(true);
+    }
+    setOpen(isOpen);
+  };
+
   const handleSubscribe = (productId: number) => {
     window.open(`https://linuxreigns.com/?add-to-cart=${productId}&quantity=1`, "_blank");
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-3xl">
         <DialogHeader className="text-center">
           <DialogTitle className="text-2xl flex items-center justify-center gap-2">
