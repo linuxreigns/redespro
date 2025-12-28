@@ -11,9 +11,9 @@ Key features include:
 - 6-step personalized onboarding flow
 - Dashboard with KPIs and social media analytics
 - Weekly marketing plan with automatic content distribution
-- Visual calendar for scheduling posts
+- Visual weekly calendar with day navigation for scheduling posts
 - AI-powered recommendations based on performance analysis
-- Weekly reports with insights and next steps
+- Weekly reports with Recharts visualizations (engagement, reach, platform distribution)
 - Subscription plans (Starter $49/Pro $99) with WooCommerce payment integration
 - Instagram and Facebook connection flow via Meta OAuth
 
