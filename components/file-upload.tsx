@@ -54,7 +54,21 @@ export function FileUpload({
         const formData = new FormData();
         formData.append("file", file);
 
-        const csrfToken = getCsrfToken();
+        let csrfToken = getCsrfToken();
+        if (!csrfToken) {
+          try {
+            const tokenResponse = await fetch("/api/csrf-token", {
+              credentials: "include",
+            });
+            if (tokenResponse.ok) {
+              const data = await tokenResponse.json();
+              csrfToken = data.csrfToken;
+            }
+          } catch (e) {
+            console.error("Error fetching CSRF token:", e);
+          }
+        }
+        
         const headers: Record<string, string> = {};
         if (csrfToken) {
           headers["X-CSRF-Token"] = csrfToken;
