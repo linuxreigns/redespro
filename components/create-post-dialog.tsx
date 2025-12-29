@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -9,7 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { usePosts } from "@/hooks/use-posts"
-import { Plus, Instagram, Facebook, Send, Clock, Loader2, Upload, X } from "lucide-react"
+import { useAIContent } from "@/hooks/use-ai-content"
+import { useOnboarding } from "@/lib/onboarding-context"
+import { Plus, Instagram, Facebook, Send, Clock, Loader2, Upload, X, Sparkles } from "lucide-react"
 
 interface UploadedMedia {
   url: string
@@ -35,8 +37,37 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
 
   const { toast } = useToast()
   const { createPost, publishPost } = usePosts()
+  const { content: aiContent, loading: aiLoading, generateContent } = useAIContent()
+  const { data: onboardingData } = useOnboarding()
 
   const MAX_MEDIA = 10
+
+  const handleGenerateAI = async () => {
+    try {
+      await generateContent({
+        businessType: onboardingData.businessProfile.businessType,
+        businessDescription: onboardingData.businessProfile.businessDescription,
+        objective: onboardingData.businessProfile.objective,
+        tone: onboardingData.brandRules.tone,
+        contentType: "caption",
+        includeHashtags: true,
+        includeEmojis: true,
+        fileNames: media.length > 0 ? media.map(m => m.name) : undefined,
+      })
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: "No pudimos generar el contenido. Intenta de nuevo.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  useEffect(() => {
+    if (aiContent) {
+      setContent(aiContent)
+    }
+  }, [aiContent])
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
@@ -269,7 +300,24 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
           </div>
 
           <div className="space-y-2">
-            <Label>Contenido</Label>
+            <div className="flex items-center justify-between">
+              <Label>Contenido</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleGenerateAI}
+                disabled={aiLoading}
+                className="gap-1 text-xs"
+              >
+                {aiLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {media.length > 0 ? "Generar con IA (usa imagen)" : "Generar con IA"}
+              </Button>
+            </div>
             <Textarea
               placeholder="Escribe tu publicación aquí..."
               value={content}
