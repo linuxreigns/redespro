@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { usePosts } from "@/hooks/use-posts"
 import { useAIContent } from "@/hooks/use-ai-content"
+import { getCsrfToken } from "@/hooks/use-csrf"
 import { useOnboarding } from "@/lib/onboarding-context"
 import { Plus, Instagram, Facebook, Send, Clock, Loader2, Upload, X, Sparkles } from "lucide-react"
 
@@ -91,9 +92,28 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
         const formData = new FormData()
         formData.append("file", file)
 
+        let csrfToken = getCsrfToken()
+        if (!csrfToken) {
+          try {
+            const tokenResponse = await fetch("/api/csrf-token", { credentials: "include" })
+            if (tokenResponse.ok) {
+              const tokenData = await tokenResponse.json()
+              csrfToken = tokenData.csrfToken
+            }
+          } catch (e) {
+            console.error("Error fetching CSRF token:", e)
+          }
+        }
+
+        const headers: Record<string, string> = {}
+        if (csrfToken) {
+          headers["X-CSRF-Token"] = csrfToken
+        }
+
         const response = await fetch("/api/upload", {
           method: "POST",
           body: formData,
+          headers,
           credentials: "include",
         })
 
