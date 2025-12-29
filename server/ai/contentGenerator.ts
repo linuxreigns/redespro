@@ -10,6 +10,7 @@ interface ContentGenerationRequest {
   includeHashtags?: boolean;
   includeEmojis?: boolean;
   language?: string;
+  fileNames?: string[];
 }
 
 function getOpenAIClient(): OpenAI {
@@ -37,7 +38,12 @@ export async function generateContent(
     includeHashtags = true,
     includeEmojis = true,
     language = "es",
+    fileNames = [],
   } = request;
+
+  const fileContext = fileNames.length > 0 
+    ? `\nCONTEXTO DE IMÁGENES/ARCHIVOS:\nLos nombres de los archivos subidos contienen pistas sobre el contenido visual:\n${fileNames.map(name => `- ${name.replace(/[-_]/g, ' ').replace(/\.[^.]+$/, '')}`).join('\n')}\nUsa esta información para hacer el post más relevante y específico al contenido visual.`
+    : "";
 
   const contentTypeLabel =
     contentType === "caption"
@@ -61,6 +67,7 @@ CONTEXTO DEL NEGOCIO:
 - Objetivo: ${objectiveText}
 ${industry ? `- Industria: ${industry}` : ""}
 - Tono: ${tone}
+${fileContext}
 
 TAREA:
 Genera ${contentTypeLabel} para Instagram/Facebook que sea:
@@ -69,6 +76,7 @@ Genera ${contentTypeLabel} para Instagram/Facebook que sea:
 3. En idioma ${language}
 ${includeHashtags ? "4. Incluye hashtags relevantes (máximo 15)" : ""}
 ${includeEmojis ? "5. Usa emojis naturales pero no excesivos" : ""}
+${fileNames.length > 0 ? "6. Relaciona el contenido con las imágenes/videos según los nombres de archivo" : ""}
 
 Genera solo el contenido, sin explicaciones adicionales.`;
 

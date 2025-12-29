@@ -263,7 +263,7 @@ async function main() {
 
   server.post("/api/ai/generate-content", aiLimiter, verifyCsrfToken, isAuthenticated, async (req: any, res) => {
     try {
-      const { businessType, businessDescription, objective, tone, industry, contentType, includeHashtags, includeEmojis } = req.body;
+      const { businessType, businessDescription, objective, tone, industry, contentType, includeHashtags, includeEmojis, fileNames } = req.body;
 
       if (!contentType || !businessType || !businessDescription || !objective || !tone) {
         return res.status(400).json({ error: "Missing required fields" });
@@ -278,6 +278,7 @@ async function main() {
         contentType,
         includeHashtags: includeHashtags !== false,
         includeEmojis: includeEmojis !== false,
+        fileNames: Array.isArray(fileNames) ? fileNames : undefined,
       });
 
       res.json({ content });

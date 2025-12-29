@@ -12,6 +12,7 @@ interface ContentGenerationRequest {
   contentType: "caption" | "post" | "story";
   includeHashtags?: boolean;
   includeEmojis?: boolean;
+  fileNames?: string[];
 }
 
 interface UseAIContentResult {

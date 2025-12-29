@@ -22,6 +22,7 @@ interface AIContentGeneratorProps {
   buttonText?: string;
   variant?: "default" | "outline" | "secondary";
   size?: "default" | "sm" | "lg";
+  fileNames?: string[];
 }
 
 export function AIContentGenerator({
@@ -29,6 +30,7 @@ export function AIContentGenerator({
   buttonText = "Generar con IA",
   variant = "outline",
   size = "default",
+  fileNames = [],
 }: AIContentGeneratorProps) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -53,6 +55,7 @@ export function AIContentGenerator({
         contentType,
         includeHashtags: true,
         includeEmojis: true,
+        fileNames: fileNames.length > 0 ? fileNames : undefined,
       });
     } catch (err) {
       toast({
