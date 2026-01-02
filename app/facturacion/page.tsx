@@ -5,12 +5,13 @@ import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Check, Sparkles, CreditCard, ShieldCheck, HelpCircle, ChevronDown, Loader2, ExternalLink } from "lucide-react"
+import { Check, Sparkles, CreditCard, ShieldCheck, HelpCircle, ChevronDown, Loader2, ExternalLink, Clock, Gift } from "lucide-react"
 import { useState } from "react"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
-import { useSubscription, formatDate, getStatusLabel } from "@/hooks/use-subscription"
+import { useSubscription, formatDate, getStatusLabel, getTrialStatusLabel } from "@/hooks/use-subscription"
+import { Progress } from "@/components/ui/progress"
 
 const WOOCOMMERCE_STORE_URL = process.env.NEXT_PUBLIC_WOOCOMMERCE_URL || "https://tu-tienda.com"
 
@@ -45,11 +46,12 @@ function getCheckoutUrl(productId: number): string {
 
 export default function FacturacionPage() {
   const [annualBilling, setAnnualBilling] = useState(false)
-  const { subscription, hasSubscription, isLoading } = useSubscription()
+  const { subscription, hasSubscription, trial, isLoading } = useSubscription()
 
   const currentPlan = subscription?.plan || null
   const currentInterval = subscription?.interval || null
   const isActiveSub = subscription?.status === "active"
+  const trialStatus = getTrialStatusLabel(trial)
 
   const starterProductId = annualBilling ? PRODUCT_IDS.starter_annual : PRODUCT_IDS.starter_monthly
   const proProductId = annualBilling ? PRODUCT_IDS.pro_annual : PRODUCT_IDS.pro_monthly
@@ -104,6 +106,58 @@ export default function FacturacionPage() {
                     <span className="text-base font-normal text-muted-foreground">
                       /{subscription.interval === "annual" ? "año" : "mes"}
                     </span>
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ) : trial?.isActive ? (
+          <Card className="border-primary/50 bg-primary/5">
+            <CardContent className="p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/20">
+                    <Gift className="h-6 w-6 text-primary" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-lg">Prueba Gratuita Activa</p>
+                      <Badge className={trialStatus.color}>
+                        {trialStatus.label}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Tienes acceso completo a todas las funciones Pro durante tu prueba
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col items-end gap-2">
+                  <div className="text-right">
+                    <p className="text-3xl font-bold text-primary">{trial.daysRemaining}</p>
+                    <p className="text-sm text-muted-foreground">días restantes</p>
+                  </div>
+                  <Progress value={Math.min(100, Math.max(0, (trial.daysRemaining / 30) * 100))} className="w-32 h-2" />
+                </div>
+              </div>
+              <div className="mt-4 p-3 bg-primary/10 rounded-lg">
+                <p className="text-sm text-primary-foreground">
+                  <Clock className="inline h-4 w-4 mr-1" />
+                  Tu prueba termina el {formatDate(trial.endsAt)}. Elige un plan para continuar sin interrupciones.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        ) : trial?.isExpired ? (
+          <Card className="border-destructive/50 bg-destructive/5">
+            <CardContent className="p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/20">
+                  <Clock className="h-5 w-5 text-destructive" />
+                </div>
+                <div>
+                  <p className="font-medium">Tu prueba gratuita ha terminado</p>
+                  <p className="text-sm text-muted-foreground">
+                    Elige un plan para seguir gestionando tus redes sociales
                   </p>
                 </div>
               </div>

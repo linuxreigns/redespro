@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import crypto from "crypto";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage/routes";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "./meta/oauthHandler";
 import { getAllSocialInsights } from "./meta/insightsService";
@@ -147,6 +148,7 @@ async function main() {
 
   await setupAuth(server);
   registerAuthRoutes(server);
+  registerObjectStorageRoutes(server);
 
   server.get("/api/auth/instagram/connect", authLimiter, isAuthenticated, getMetaAuthUrl);
   server.get("/api/auth/facebook/connect", authLimiter, isAuthenticated, getMetaAuthUrl);
