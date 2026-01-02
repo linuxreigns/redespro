@@ -1,19 +1,13 @@
 import { Express, Request, Response } from "express";
 import { isAuthenticated } from "../replit_integrations/auth";
-import { db } from "../db";
-import { users } from "../../shared/models/auth";
-import { eq } from "drizzle-orm";
-
-declare global {
-  var process: any;
-}
-
-const { STORAGE } = process.env;
+import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage";
 
 interface UploadedFile {
-  filename: string;
+  name: string;
+  data: Buffer;
   size: number;
   mimetype: string;
+  mv: (path: string) => Promise<void>;
 }
 
 export function registerUploadRoutes(server: Express) {
@@ -32,7 +26,6 @@ export function registerUploadRoutes(server: Express) {
         return res.status(400).json({ error: "No file provided" });
       }
 
-      // Validate file type
       const allowedTypes = [
         "image/jpeg",
         "image/png",
@@ -46,27 +39,39 @@ export function registerUploadRoutes(server: Express) {
         return res.status(400).json({ error: "File type not allowed" });
       }
 
-      // Validate file size (max 50MB)
       const maxSize = 50 * 1024 * 1024;
       if (uploadedFile.size > maxSize) {
         return res.status(400).json({ error: "File size exceeds 50MB limit" });
       }
 
-      // Generate unique filename
       const timestamp = Date.now();
-      const ext = uploadedFile.filename.split(".").pop();
-      const filename = `${userId}/${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
+      const originalName = uploadedFile.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const ext = originalName.split(".").pop();
+      const objectName = `uploads/${userId}/${timestamp}-${originalName}`;
+      
+      const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+      if (!bucketId) {
+        return res.status(500).json({ error: "Storage not configured" });
+      }
 
-      // Save to Replit Object Storage
-      // Note: This assumes express-fileupload middleware is configured
-      // The file will be saved to the uploads directory
+      const bucket = objectStorageClient.bucket(bucketId);
+      const gcsFile = bucket.file(objectName);
 
-      const url = `/uploads/${filename}`;
+      await gcsFile.save(uploadedFile.data, {
+        contentType: uploadedFile.mimetype,
+        metadata: {
+          originalName: uploadedFile.name,
+          uploadedBy: userId,
+          uploadedAt: new Date().toISOString(),
+        },
+      });
+
+      const url = `/objects/${objectName}`;
 
       res.json({
         success: true,
         url,
-        filename: uploadedFile.filename,
+        filename: uploadedFile.name,
         size: uploadedFile.size,
         mimetype: uploadedFile.mimetype,
       });

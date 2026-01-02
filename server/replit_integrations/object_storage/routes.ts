@@ -1,5 +1,6 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
+import { isAuthenticated } from "../auth";
 
 /**
  * Register object storage routes for file uploads.
@@ -80,6 +81,21 @@ export function registerObjectStorageRoutes(app: Express): void {
         return res.status(404).json({ error: "Object not found" });
       }
       return res.status(500).json({ error: "Failed to serve object" });
+    }
+  });
+
+  app.get("/api/user/media", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const files = await objectStorageService.listUserFiles(userId);
+      res.json({ files });
+    } catch (error) {
+      console.error("Error listing user media:", error);
+      res.status(500).json({ error: "Failed to list media" });
     }
   });
 }

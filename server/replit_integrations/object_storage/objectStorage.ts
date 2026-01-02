@@ -166,6 +166,21 @@ export class ObjectStorageService {
     }
 
     const entityId = parts.slice(1).join("/");
+    
+    // First try: Check if it's a user upload (uploads/{userId}/{filename})
+    if (entityId.startsWith("uploads/")) {
+      const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+      if (bucketId) {
+        const bucket = objectStorageClient.bucket(bucketId);
+        const objectFile = bucket.file(entityId);
+        const [exists] = await objectFile.exists();
+        if (exists) {
+          return objectFile;
+        }
+      }
+    }
+    
+    // Fallback: Try private object directory (legacy path)
     let entityDir = this.getPrivateObjectDir();
     if (!entityDir.endsWith("/")) {
       entityDir = `${entityDir}/`;
@@ -236,6 +251,47 @@ export class ObjectStorageService {
       objectFile,
       requestedPermission: requestedPermission ?? ObjectPermission.READ,
     });
+  }
+
+  // Lists files for a specific user from object storage
+  async listUserFiles(userId: string): Promise<Array<{
+    name: string;
+    url: string;
+    size: number;
+    contentType: string;
+    updatedAt: string;
+  }>> {
+    try {
+      const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+      if (!bucketId) {
+        console.error('DEFAULT_OBJECT_STORAGE_BUCKET_ID not set');
+        return [];
+      }
+      
+      const prefix = `uploads/${userId}/`;
+      const bucket = objectStorageClient.bucket(bucketId);
+      
+      const [files] = await bucket.getFiles({
+        prefix,
+        maxResults: 50,
+      });
+
+      return files
+        .filter(file => {
+          const contentType = file.metadata.contentType || '';
+          return contentType.startsWith('image/');
+        })
+        .map(file => ({
+          name: String(file.metadata.metadata?.originalName || file.name.split('/').pop() || file.name),
+          url: `/objects/${file.name}`,
+          size: parseInt(file.metadata.size as string) || 0,
+          contentType: file.metadata.contentType || 'application/octet-stream',
+          updatedAt: file.metadata.updated || new Date().toISOString(),
+        }));
+    } catch (error) {
+      console.error('Error listing user files:', error);
+      return [];
+    }
   }
 }
 

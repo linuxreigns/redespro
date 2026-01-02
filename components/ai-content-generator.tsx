@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAIContent } from "@/hooks/use-ai-content";
 import { useOnboarding } from "@/lib/onboarding-context";
+import { useUserMedia } from "@/hooks/use-user-media";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sparkles, Copy, RefreshCw, Check } from "lucide-react";
+import { Sparkles, Copy, RefreshCw, Check, ImageIcon, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface AIContentGeneratorProps {
@@ -32,12 +33,14 @@ export function AIContentGenerator({
   variant = "outline",
   size = "default",
   fileNames = [],
-}: AIContentGeneratorProps) {
+  onImageSelected,
+}: AIContentGeneratorProps & { onImageSelected?: (url: string, name: string) => void }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [selectedImage, setSelectedImage] = useState<{ url: string; name: string } | null>(null);
   const { data } = useOnboarding();
-  const { content, loading, error, generateContent, clearContent } =
-    useAIContent();
+  const { content, loading, error, generateContent, clearContent } = useAIContent();
+  const { files: userMedia, loading: mediaLoading } = useUserMedia();
   const { toast } = useToast();
 
   const contentTypeLabels = {
@@ -48,6 +51,7 @@ export function AIContentGenerator({
 
   const handleGenerate = async () => {
     try {
+      const imageContext = selectedImage ? [selectedImage.name] : fileNames.length > 0 ? fileNames : undefined;
       await generateContent({
         businessType: data.businessProfile.businessType,
         businessDescription: data.businessProfile.businessDescription,
@@ -56,7 +60,7 @@ export function AIContentGenerator({
         contentType,
         includeHashtags: true,
         includeEmojis: true,
-        fileNames: fileNames.length > 0 ? fileNames : undefined,
+        fileNames: imageContext,
       });
     } catch (err) {
       toast({
@@ -65,6 +69,11 @@ export function AIContentGenerator({
         variant: "destructive",
       });
     }
+  };
+
+  const handleSelectImage = (file: { url: string; name: string }) => {
+    setSelectedImage(file);
+    onImageSelected?.(file.url, file.name);
   };
 
   const handleCopy = () => {
@@ -124,6 +133,54 @@ export function AIContentGenerator({
                 <p className="font-medium capitalize">{data.brandRules.tone}</p>
               </div>
             </div>
+
+            {/* User Images Gallery */}
+            {userMedia.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                  <p className="text-sm font-medium">Selecciona una imagen (opcional)</p>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {userMedia.slice(0, 8).map((file, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => handleSelectImage(file)}
+                      className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all ${
+                        selectedImage?.url === file.url
+                          ? "border-primary ring-2 ring-primary/20"
+                          : "border-transparent hover:border-muted-foreground/30"
+                      }`}
+                    >
+                      <img
+                        src={file.url}
+                        alt={file.name}
+                        className="w-full h-full object-cover"
+                      />
+                      {selectedImage?.url === file.url && (
+                        <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
+                          <CheckCircle2 className="h-6 w-6 text-primary" />
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {selectedImage && (
+                  <p className="text-xs text-muted-foreground">
+                    Imagen seleccionada: {selectedImage.name}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {userMedia.length === 0 && !mediaLoading && (
+              <div className="rounded-lg border border-dashed p-3 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No tienes imágenes subidas. Sube imágenes en el Plan de Marketing.
+                </p>
+              </div>
+            )}
 
             {/* Content Display */}
             {content ? (
