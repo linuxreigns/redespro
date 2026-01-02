@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useAIContent } from "@/hooks/use-ai-content";
 import { useOnboarding } from "@/lib/onboarding-context";
 import { useUserMedia } from "@/hooks/use-user-media";
+import { usePosts } from "@/hooks/use-posts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Sparkles, Copy, RefreshCw, Check, ImageIcon, CheckCircle2 } from "lucide-react";
+import { Sparkles, Copy, RefreshCw, Check, ImageIcon, CheckCircle2, Send, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface AIContentGeneratorProps {
@@ -37,10 +38,12 @@ export function AIContentGenerator({
 }: AIContentGeneratorProps & { onImageSelected?: (url: string, name: string) => void }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [selectedImage, setSelectedImage] = useState<{ url: string; name: string } | null>(null);
   const { data } = useOnboarding();
   const { content, loading, error, generateContent, clearContent } = useAIContent();
   const { files: userMedia, loading: mediaLoading } = useUserMedia();
+  const { createPost, publishPost } = usePosts();
   const { toast } = useToast();
 
   const contentTypeLabels = {
@@ -88,8 +91,57 @@ export function AIContentGenerator({
     }
   };
 
+  const handlePublishNow = async () => {
+    if (!content) return;
+    
+    if (!selectedImage) {
+      toast({
+        title: "Imagen requerida",
+        description: "Selecciona una imagen para publicar en Instagram",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setPublishing(true);
+    try {
+      const post = await createPost({
+        platform: "both",
+        content: content.trim(),
+        mediaUrls: [selectedImage.url],
+      });
+
+      const result = await publishPost(post.id);
+      const success = result.instagram?.success || result.facebook?.success;
+
+      if (success) {
+        toast({
+          title: "Publicado",
+          description: "Tu contenido se ha publicado exitosamente",
+        });
+        handleClose();
+      } else {
+        const errorMsg = result.instagram?.error || result.facebook?.error || "Error desconocido";
+        toast({
+          title: "Error al publicar",
+          description: errorMsg,
+          variant: "destructive",
+        });
+      }
+    } catch (err) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "No pudimos publicar el contenido",
+        variant: "destructive",
+      });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   const handleClose = () => {
     clearContent();
+    setSelectedImage(null);
     setOpen(false);
   };
 
@@ -247,23 +299,43 @@ export function AIContentGenerator({
           </ScrollArea>
 
           <div className="flex gap-2 px-6 pb-6 pt-2 border-t shrink-0">
-            <Button
-              onClick={handleGenerate}
-              disabled={loading}
-              className="flex-1 gap-2"
-            >
-              {loading ? (
-                <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  Generando...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Generar contenido
-                </>
-              )}
-            </Button>
+            {content && selectedImage ? (
+              <Button
+                onClick={handlePublishNow}
+                disabled={publishing || loading}
+                className="flex-1 gap-2"
+              >
+                {publishing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Publicando...
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-4 w-4" />
+                    Publicar ahora
+                  </>
+                )}
+              </Button>
+            ) : (
+              <Button
+                onClick={handleGenerate}
+                disabled={loading}
+                className="flex-1 gap-2"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generando...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generar contenido
+                  </>
+                )}
+              </Button>
+            )}
             <Button onClick={handleClose} variant="outline">
               Cerrar
             </Button>
