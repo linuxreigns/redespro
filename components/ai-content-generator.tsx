@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sparkles, Copy, RefreshCw, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -96,8 +97,8 @@ export function AIContentGenerator({
       </Button>
 
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <DialogContent className="max-w-2xl h-[90vh] sm:h-auto sm:max-h-[85vh] flex flex-col p-0">
+          <DialogHeader className="px-6 pt-6 pb-2 shrink-0">
             <DialogTitle className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-yellow-500" />
               Generador de contenido con IA
@@ -108,7 +109,8 @@ export function AIContentGenerator({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4">
+          <ScrollArea className="flex-1 px-6">
+            <div className="space-y-4 pb-4">
             {/* Info Cards */}
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div className="rounded-lg bg-muted p-2">
@@ -140,7 +142,7 @@ export function AIContentGenerator({
                   <Textarea
                     value={content}
                     readOnly
-                    className="min-h-[150px] resize-none bg-white"
+                    className="min-h-[200px] max-h-[300px] resize-y bg-white overflow-y-auto"
                   />
                   <div className="flex gap-2">
                     <Button
@@ -184,28 +186,30 @@ export function AIContentGenerator({
             )}
 
             {/* Action Buttons */}
-            <div className="flex gap-2 pt-2">
-              <Button
-                onClick={handleGenerate}
-                disabled={loading}
-                className="flex-1 gap-2"
-              >
-                {loading ? (
-                  <>
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    Generando...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Generar contenido
-                  </>
-                )}
-              </Button>
-              <Button onClick={handleClose} variant="outline">
-                Cerrar
-              </Button>
             </div>
+          </ScrollArea>
+
+          <div className="flex gap-2 px-6 pb-6 pt-2 border-t shrink-0">
+            <Button
+              onClick={handleGenerate}
+              disabled={loading}
+              className="flex-1 gap-2"
+            >
+              {loading ? (
+                <>
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  Generando...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Generar contenido
+                </>
+              )}
+            </Button>
+            <Button onClick={handleClose} variant="outline">
+              Cerrar
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
