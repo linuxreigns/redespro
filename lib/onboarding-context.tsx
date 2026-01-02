@@ -61,6 +61,11 @@ interface OnboardingContextType {
   updateContentSource: (source: Partial<OnboardingData["contentSource"]>) => void
   updateContentLibrary: (library: Partial<OnboardingData["contentLibrary"]>) => void
   completeOnboarding: (businessName: string) => void
+  updateFullProfile: (updates: {
+    businessName: string
+    businessProfile: Partial<OnboardingData["businessProfile"]>
+    brandRules: Partial<OnboardingData["brandRules"]>
+  }) => void
   resetOnboarding: () => void
 }
 
@@ -122,6 +127,19 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     }))
   }
 
+  const updateFullProfile = (updates: {
+    businessName: string
+    businessProfile: Partial<OnboardingData["businessProfile"]>
+    brandRules: Partial<OnboardingData["brandRules"]>
+  }) => {
+    setData((prev) => ({
+      ...prev,
+      businessName: updates.businessName,
+      businessProfile: { ...prev.businessProfile, ...updates.businessProfile },
+      brandRules: { ...prev.brandRules, ...updates.brandRules },
+    }))
+  }
+
   const resetOnboarding = () => {
     setData(defaultOnboardingData)
     localStorage.removeItem("onboarding-data")
@@ -136,6 +154,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         updateContentSource,
         updateContentLibrary,
         completeOnboarding,
+        updateFullProfile,
         resetOnboarding,
       }}
     >
