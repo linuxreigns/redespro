@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { usePosts } from "@/hooks/use-posts"
@@ -213,12 +214,13 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] max-h-[90vh] flex flex-col p-0">
-        <DialogHeader className="px-6 pt-6 pb-2">
+      <DialogContent className="sm:max-w-[550px] h-[85vh] flex flex-col p-0">
+        <DialogHeader className="px-6 pt-6 pb-2 shrink-0">
           <DialogTitle>Crear publicación</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-4 px-6 overflow-y-auto flex-1 overscroll-contain touch-pan-y">
+        <ScrollArea className="flex-1 px-6">
+          <div className="space-y-4 py-4">
           <div className="space-y-2">
             <Label>Plataforma</Label>
             <Select value={platform} onValueChange={(v) => setPlatform(v as typeof platform)}>
@@ -342,8 +344,9 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
               placeholder="Escribe tu publicación aquí..."
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              rows={4}
+              rows={8}
               maxLength={2200}
+              className="min-h-[150px] resize-y"
             />
             <p className="text-xs text-muted-foreground text-right">
               {content.length}/2200 caracteres
@@ -359,9 +362,10 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
               min={new Date().toISOString().slice(0, 16)}
             />
           </div>
-        </div>
+          </div>
+        </ScrollArea>
 
-        <div className="flex gap-2 px-6 pb-6 pt-2 border-t bg-background">
+        <div className="flex gap-2 px-6 pb-6 pt-2 border-t bg-background shrink-0">
           <Button
             variant="outline"
             className="flex-1"
