@@ -246,7 +246,29 @@ async function main() {
       
       const timestamp = Date.now();
       const safeFilename = `${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
-      const url = `/uploads/${userId}/${safeFilename}`;
+      const objectName = `uploads/${userId}/${safeFilename}`;
+      
+      // Save file to Object Storage
+      const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+      if (!bucketId) {
+        console.error("DEFAULT_OBJECT_STORAGE_BUCKET_ID not set");
+        return res.status(500).json({ error: "Storage not configured" });
+      }
+      
+      const { objectStorageClient } = await import("./replit_integrations/object_storage/objectStorage");
+      const bucket = objectStorageClient.bucket(bucketId);
+      const gcsFile = bucket.file(objectName);
+      
+      await gcsFile.save(file.data, {
+        contentType: file.mimetype,
+        metadata: {
+          originalName: file.name,
+          uploadedBy: userId,
+          uploadedAt: new Date().toISOString(),
+        },
+      });
+      
+      const url = `/objects/${objectName}`;
 
       res.json({
         success: true,
