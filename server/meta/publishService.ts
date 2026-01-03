@@ -6,6 +6,25 @@ import { decryptToken } from "../utils/encryption";
 const GRAPH_API_VERSION = "v21.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
+// Convert relative URLs to absolute public URLs for Meta API
+function getPublicMediaUrl(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  
+  // If already an absolute URL, return as-is
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+  
+  // Convert relative URL to absolute using the production domain
+  const domain = process.env.REPLIT_DEV_DOMAIN || "redespro.linuxreigns.com";
+  const protocol = "https";
+  
+  // Ensure URL starts with /
+  const path = url.startsWith("/") ? url : `/${url}`;
+  
+  return `${protocol}://${domain}${path}`;
+}
+
 interface PublishResult {
   success: boolean;
   postId?: string;
@@ -161,7 +180,7 @@ export async function publishScheduledPost(postId: string, userId?: string): Pro
     .where(eq(scheduledPosts.id, postId));
 
   const results: { instagram?: PublishResult; facebook?: PublishResult } = {};
-  const imageUrl = post.mediaUrls?.[0];
+  const imageUrl = getPublicMediaUrl(post.mediaUrls?.[0]);
 
   try {
     if (post.platform === "instagram" || post.platform === "both") {
