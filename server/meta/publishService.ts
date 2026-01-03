@@ -34,10 +34,41 @@ interface PublishResult {
   error?: string;
 }
 
+async function waitForContainerReady(containerId: string, accessToken: string): Promise<{ success: boolean; status: string }> {
+  let containerStatus = "IN_PROGRESS";
+  let attempts = 0;
+  const maxAttempts = 15;
+  
+  while (containerStatus === "IN_PROGRESS" && attempts < maxAttempts) {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    
+    const statusResponse = await fetch(
+      `${GRAPH_API_BASE}/${containerId}?fields=status_code&access_token=${accessToken}`
+    );
+    const statusData = await statusResponse.json();
+    console.log(`[Instagram] Container ${containerId} status (attempt ${attempts + 1}):`, statusData);
+    
+    // Treat missing status_code as still processing
+    containerStatus = statusData.status_code || "IN_PROGRESS";
+    attempts++;
+  }
+  
+  // Check final status
+  if (containerStatus === "FINISHED") {
+    return { success: true, status: containerStatus };
+  } else if (containerStatus === "ERROR") {
+    return { success: false, status: "ERROR" };
+  } else {
+    // Still IN_PROGRESS after max attempts - timeout
+    console.error(`[Instagram] Container ${containerId} timed out after ${maxAttempts} attempts`);
+    return { success: false, status: "TIMEOUT" };
+  }
+}
+
 export async function publishToInstagram(
   userId: string,
   caption: string,
-  imageUrl?: string
+  imageUrls?: string[]
 ): Promise<PublishResult> {
   try {
     const [connection] = await db
@@ -58,8 +89,17 @@ export async function publishToInstagram(
     const igUserId = connection.platformUserId;
     const accessToken = decryptToken(connection.pageAccessToken || "");
 
-    if (imageUrl) {
-      console.log(`[Instagram] Creating container with image: ${imageUrl}`);
+    if (!imageUrls || imageUrls.length === 0) {
+      return { success: false, error: "Instagram requiere al menos una imagen." };
+    }
+
+    // Limit to 10 images (Instagram API limit)
+    const urls = imageUrls.slice(0, 10);
+    
+    if (urls.length === 1) {
+      // Single image post
+      const imageUrl = urls[0];
+      console.log(`[Instagram] Creating single image container: ${imageUrl}`);
       
       const containerResponse = await fetch(
         `${GRAPH_API_BASE}/${igUserId}/media`,
@@ -89,26 +129,12 @@ export async function publishToInstagram(
         return { success: false, error: "Instagram no pudo procesar la imagen. Verifica que sea JPEG o PNG." };
       }
 
-      // Wait for container to be ready (Instagram processes asynchronously)
-      let containerStatus = "IN_PROGRESS";
-      let attempts = 0;
-      const maxAttempts = 10;
-      
-      while (containerStatus === "IN_PROGRESS" && attempts < maxAttempts) {
-        await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
-        
-        const statusResponse = await fetch(
-          `${GRAPH_API_BASE}/${containerId}?fields=status_code&access_token=${accessToken}`
-        );
-        const statusData = await statusResponse.json();
-        console.log(`[Instagram] Container status (attempt ${attempts + 1}):`, statusData);
-        
-        containerStatus = statusData.status_code || "FINISHED";
-        attempts++;
-      }
-      
-      if (containerStatus === "ERROR") {
-        return { success: false, error: "Instagram no pudo procesar la imagen" };
+      const containerResult = await waitForContainerReady(containerId, accessToken);
+      if (!containerResult.success) {
+        const errorMsg = containerResult.status === "TIMEOUT" 
+          ? "La imagen está tardando mucho en procesarse. Intenta con una imagen más pequeña."
+          : "Instagram no pudo procesar la imagen";
+        return { success: false, error: errorMsg };
       }
 
       const publishResponse = await fetch(
@@ -132,7 +158,114 @@ export async function publishToInstagram(
 
       return { success: true, postId: publishData.id };
     } else {
-      return { success: false, error: "Instagram requiere una imagen. Agrega una imagen desde la galería de medios." };
+      // Carousel post (multiple images)
+      console.log(`[Instagram] Creating carousel with ${urls.length} images`);
+      
+      // Step 1: Create individual containers for each image
+      const childContainerIds: string[] = [];
+      
+      for (const imageUrl of urls) {
+        console.log(`[Instagram] Creating carousel item: ${imageUrl}`);
+        
+        const containerResponse = await fetch(
+          `${GRAPH_API_BASE}/${igUserId}/media`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image_url: imageUrl,
+              is_carousel_item: true,
+              access_token: accessToken,
+            }),
+          }
+        );
+
+        const containerData = await containerResponse.json();
+        console.log(`[Instagram] Carousel item response:`, JSON.stringify(containerData));
+
+        if (containerData.error) {
+          console.error(`[Instagram] Carousel item error:`, containerData.error);
+          return { success: false, error: `Error en imagen: ${containerData.error.message}` };
+        }
+
+        if (!containerData.id) {
+          return { success: false, error: "Instagram no pudo procesar una de las imágenes" };
+        }
+
+        childContainerIds.push(containerData.id);
+      }
+
+      // Wait for all child containers to be ready
+      for (const childId of childContainerIds) {
+        const childResult = await waitForContainerReady(childId, accessToken);
+        if (!childResult.success) {
+          const errorMsg = childResult.status === "TIMEOUT"
+            ? "Una imagen está tardando mucho en procesarse. Intenta con imágenes más pequeñas."
+            : "Instagram no pudo procesar una de las imágenes";
+          return { success: false, error: errorMsg };
+        }
+      }
+
+      // Step 2: Create the carousel container
+      console.log(`[Instagram] Creating carousel container with children: ${childContainerIds.join(",")}`);
+      
+      const carouselResponse = await fetch(
+        `${GRAPH_API_BASE}/${igUserId}/media`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            media_type: "CAROUSEL",
+            children: childContainerIds.join(","),
+            caption: caption,
+            access_token: accessToken,
+          }),
+        }
+      );
+
+      const carouselData = await carouselResponse.json();
+      console.log(`[Instagram] Carousel container response:`, JSON.stringify(carouselData));
+
+      if (carouselData.error) {
+        console.error(`[Instagram] Carousel error:`, carouselData.error);
+        return { success: false, error: carouselData.error.message };
+      }
+
+      const carouselId = carouselData.id;
+      if (!carouselId) {
+        return { success: false, error: "Instagram no pudo crear el carrusel" };
+      }
+
+      // Wait for carousel to be ready
+      const carouselResult = await waitForContainerReady(carouselId, accessToken);
+      if (!carouselResult.success) {
+        const errorMsg = carouselResult.status === "TIMEOUT"
+          ? "El carrusel está tardando mucho en procesarse. Intenta con menos imágenes."
+          : "Instagram no pudo procesar el carrusel";
+        return { success: false, error: errorMsg };
+      }
+
+      // Step 3: Publish the carousel
+      const publishResponse = await fetch(
+        `${GRAPH_API_BASE}/${igUserId}/media_publish`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            creation_id: carouselId,
+            access_token: accessToken,
+          }),
+        }
+      );
+
+      const publishData = await publishResponse.json();
+      console.log(`[Instagram] Carousel publish response:`, JSON.stringify(publishData));
+
+      if (publishData.error) {
+        return { success: false, error: publishData.error.message };
+      }
+
+      return { success: true, postId: publishData.id };
     }
   } catch (error) {
     console.error("Error publishing to Instagram:", error);
@@ -215,15 +348,20 @@ export async function publishScheduledPost(postId: string, userId?: string): Pro
     .where(eq(scheduledPosts.id, postId));
 
   const results: { instagram?: PublishResult; facebook?: PublishResult } = {};
-  const imageUrl = getPublicMediaUrl(post.mediaUrls?.[0]);
+  
+  // Convert all media URLs to public URLs
+  const imageUrls = post.mediaUrls?.map(url => getPublicMediaUrl(url)).filter((url): url is string => !!url) || [];
+  const firstImageUrl = imageUrls[0];
 
   try {
     if (post.platform === "instagram" || post.platform === "both") {
-      results.instagram = await publishToInstagram(post.userId, post.content, imageUrl);
+      // Instagram supports carousel with multiple images
+      results.instagram = await publishToInstagram(post.userId, post.content, imageUrls);
     }
 
     if (post.platform === "facebook" || post.platform === "both") {
-      results.facebook = await publishToFacebook(post.userId, post.content, imageUrl);
+      // Facebook only uses first image for now
+      results.facebook = await publishToFacebook(post.userId, post.content, firstImageUrl);
     }
 
     const allSuccessful =
