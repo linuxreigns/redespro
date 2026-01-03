@@ -222,9 +222,10 @@ export default function PerfilPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="whatsapp">Escríbenos por WhatsApp</SelectItem>
+                    <SelectItem value="whatsapp">Compras Directas (WhatsApp)</SelectItem>
                     <SelectItem value="dm">Envíanos un mensaje directo</SelectItem>
                     <SelectItem value="agenda">Agenda tu cita</SelectItem>
+                    <SelectItem value="website">Más Visitas al Sitio Web</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

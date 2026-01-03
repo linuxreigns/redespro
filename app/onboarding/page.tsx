@@ -236,7 +236,7 @@ export default function OnboardingPage() {
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="whatsapp" id="cta-whatsapp" />
                     <Label htmlFor="cta-whatsapp" className="cursor-pointer font-normal">
-                      Escríbenos por WhatsApp
+                      Compras Directas (WhatsApp)
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
@@ -249,6 +249,12 @@ export default function OnboardingPage() {
                     <RadioGroupItem value="agenda" id="cta-agenda" />
                     <Label htmlFor="cta-agenda" className="cursor-pointer font-normal">
                       Agenda tu cita
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="website" id="cta-website" />
+                    <Label htmlFor="cta-website" className="cursor-pointer font-normal">
+                      Más Visitas al Sitio Web
                     </Label>
                   </div>
                 </RadioGroup>

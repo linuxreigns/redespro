@@ -193,7 +193,7 @@ export default function PlanPage() {
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label>Tono del contenido</Label>
-              <Select value={tone} onValueChange={setTone}>
+              <Select value={tone} onValueChange={(v) => setTone(v as typeof tone)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -211,18 +211,24 @@ export default function PlanPage() {
 
             <div className="space-y-2">
               <Label>Preferencia de CTA (Llamado a la acción)</Label>
-              <Select value={ctaPreference} onValueChange={setCtaPreference}>
+              <Select value={ctaPreference} onValueChange={(v) => setCtaPreference(v as typeof ctaPreference)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                  <SelectItem value="whatsapp">Compras Directas (WhatsApp)</SelectItem>
                   <SelectItem value="dm">Mensaje directo (DM)</SelectItem>
+                  <SelectItem value="agenda">Agenda tu cita</SelectItem>
+                  <SelectItem value="website">Más Visitas al Sitio Web</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
                 {ctaPreference === "whatsapp"
-                  ? "Los usuarios contactarán por WhatsApp"
+                  ? "Los usuarios comprarán vía WhatsApp"
+                  : ctaPreference === "website"
+                  ? "Los usuarios visitarán tu sitio web"
+                  : ctaPreference === "agenda"
+                  ? "Los usuarios agendarán una cita"
                   : "Los usuarios enviarán mensajes directos por Instagram/Facebook"}
               </p>
             </div>

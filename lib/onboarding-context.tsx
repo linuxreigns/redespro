@@ -12,7 +12,7 @@ export interface OnboardingData {
   }
   brandRules: {
     tone: "cercano" | "profesional"
-    ctaPreference: "whatsapp" | "dm" | "agenda"
+    ctaPreference: "whatsapp" | "dm" | "agenda" | "website"
     excludedWords: string[]
   }
   contentSource: {
