@@ -15,12 +15,15 @@ function getPublicMediaUrl(url: string | undefined): string | undefined {
     return url;
   }
   
-  // Convert relative URL to absolute using the production domain
-  const domain = process.env.REPLIT_DEV_DOMAIN || "redespro.linuxreigns.com";
+  // Convert relative URL to absolute using the public domain
+  // Priority: PUBLIC_DOMAIN (production) > REPLIT_DEV_DOMAIN (development)
+  const domain = process.env.PUBLIC_DOMAIN || process.env.REPLIT_DEV_DOMAIN || "redespro.linuxreigns.com";
   const protocol = "https";
   
   // Ensure URL starts with /
   const path = url.startsWith("/") ? url : `/${url}`;
+  
+  console.log(`[PublishService] Converting media URL: ${url} -> ${protocol}://${domain}${path}`);
   
   return `${protocol}://${domain}${path}`;
 }
