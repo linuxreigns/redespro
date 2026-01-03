@@ -59,6 +59,8 @@ export async function publishToInstagram(
     const accessToken = decryptToken(connection.pageAccessToken || "");
 
     if (imageUrl) {
+      console.log(`[Instagram] Creating container with image: ${imageUrl}`);
+      
       const containerResponse = await fetch(
         `${GRAPH_API_BASE}/${igUserId}/media`,
         {
@@ -73,12 +75,41 @@ export async function publishToInstagram(
       );
 
       const containerData = await containerResponse.json();
+      console.log(`[Instagram] Container response:`, JSON.stringify(containerData));
 
       if (containerData.error) {
+        console.error(`[Instagram] Container error:`, containerData.error);
         return { success: false, error: containerData.error.message };
       }
 
       const containerId = containerData.id;
+      
+      if (!containerId) {
+        console.error(`[Instagram] No container ID returned`);
+        return { success: false, error: "Instagram no pudo procesar la imagen. Verifica que sea JPEG o PNG." };
+      }
+
+      // Wait for container to be ready (Instagram processes asynchronously)
+      let containerStatus = "IN_PROGRESS";
+      let attempts = 0;
+      const maxAttempts = 10;
+      
+      while (containerStatus === "IN_PROGRESS" && attempts < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
+        
+        const statusResponse = await fetch(
+          `${GRAPH_API_BASE}/${containerId}?fields=status_code&access_token=${accessToken}`
+        );
+        const statusData = await statusResponse.json();
+        console.log(`[Instagram] Container status (attempt ${attempts + 1}):`, statusData);
+        
+        containerStatus = statusData.status_code || "FINISHED";
+        attempts++;
+      }
+      
+      if (containerStatus === "ERROR") {
+        return { success: false, error: "Instagram no pudo procesar la imagen" };
+      }
 
       const publishResponse = await fetch(
         `${GRAPH_API_BASE}/${igUserId}/media_publish`,
@@ -93,6 +124,7 @@ export async function publishToInstagram(
       );
 
       const publishData = await publishResponse.json();
+      console.log(`[Instagram] Publish response:`, JSON.stringify(publishData));
 
       if (publishData.error) {
         return { success: false, error: publishData.error.message };
