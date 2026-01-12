@@ -180,15 +180,15 @@ export default function CalendarioPage() {
     <AuthGuard>
       <AppLayout>
         <div className="space-y-6">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div>
-              <h1 className="text-3xl font-bold text-balance">Calendario</h1>
-              <p className="text-muted-foreground">Gestiona y programa tus publicaciones</p>
+              <h1 className="text-2xl sm:text-3xl font-bold text-balance">Calendario</h1>
+              <p className="text-sm sm:text-base text-muted-foreground">Gestiona y programa tus publicaciones</p>
             </div>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading}>
-                <RefreshCw className={cn("h-4 w-4 mr-2", isLoading && "animate-spin")} />
-                Actualizar
+                <RefreshCw className={cn("h-4 w-4 sm:mr-2", isLoading && "animate-spin")} />
+                <span className="hidden sm:inline">Actualizar</span>
               </Button>
               <CreatePostDialog onSuccess={refetch} />
             </div>
@@ -230,8 +230,8 @@ export default function CalendarioPage() {
                 </CardContent>
               </Card>
 
-              {/* Weekly Calendar Grid */}
-              <div className="grid grid-cols-7 gap-2">
+              {/* Weekly Calendar Grid - Mobile: horizontal scroll, Desktop: grid */}
+              <div className="flex gap-3 overflow-x-auto pb-4 snap-x snap-mandatory md:grid md:grid-cols-7 md:gap-2 md:overflow-x-visible md:pb-0">
                 {weekDates.map((date, index) => {
                   const dayPosts = getPostsForDay(date)
                   const isToday = isSameDay(date, new Date())
@@ -240,40 +240,44 @@ export default function CalendarioPage() {
                     <Card 
                       key={index} 
                       className={cn(
-                        "min-h-[180px] cursor-pointer transition-colors hover:bg-muted/50",
+                        "min-w-[140px] flex-shrink-0 snap-center cursor-pointer transition-colors hover:bg-muted/50",
+                        "md:min-w-0 md:min-h-[180px]",
                         isToday && "ring-2 ring-primary"
                       )}
                       onClick={() => setSelectedDay(date)}
                     >
-                      <CardHeader className="p-2 pb-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium text-muted-foreground">{weekDays[index]}</span>
+                      <CardHeader className="p-3 pb-2 md:p-2 md:pb-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-muted-foreground md:text-xs md:font-medium">{weekDays[index]}</span>
                           <span className={cn(
-                            "text-sm font-bold",
+                            "text-lg font-bold md:text-sm",
                             isToday && "text-primary"
                           )}>
                             {format(date, "d")}
                           </span>
                         </div>
+                        <p className="text-[11px] text-muted-foreground md:hidden">
+                          {format(date, "MMM", { locale: es })}
+                        </p>
                       </CardHeader>
-                      <CardContent className="p-2 pt-0 space-y-1">
+                      <CardContent className="p-3 pt-0 space-y-2 md:p-2 md:pt-0 md:space-y-1">
                         {dayPosts.length === 0 && (
-                          <p className="text-xs text-muted-foreground text-center py-4">Sin posts</p>
+                          <p className="text-xs text-muted-foreground text-center py-3 md:py-4">Sin posts</p>
                         )}
                         {dayPosts.slice(0, 3).map((post) => (
                           <div 
                             key={post.id} 
-                            className="p-1.5 rounded bg-muted/50 text-xs space-y-1"
+                            className="p-2 rounded bg-muted/50 text-xs space-y-1 md:p-1.5"
                           >
                             <div className="flex items-center justify-between">
                               {getPlatformIcon(post.platform)}
                               {getStatusBadge(post.status)}
                             </div>
-                            <p className="line-clamp-2 text-[10px]">{post.content}</p>
+                            <p className="line-clamp-2 text-[11px] md:text-[10px]">{post.content}</p>
                           </div>
                         ))}
                         {dayPosts.length > 3 && (
-                          <p className="text-[10px] text-muted-foreground text-center">
+                          <p className="text-[11px] text-muted-foreground text-center md:text-[10px]">
                             +{dayPosts.length - 3} más
                           </p>
                         )}
@@ -282,6 +286,11 @@ export default function CalendarioPage() {
                   )
                 })}
               </div>
+              
+              {/* Mobile scroll hint */}
+              <p className="text-xs text-muted-foreground text-center md:hidden">
+                ← Desliza para ver más días →
+              </p>
 
               {/* Draft and Failed Posts */}
               <div className="grid gap-4 md:grid-cols-2">
@@ -343,13 +352,13 @@ export default function CalendarioPage() {
 
           {/* Day Detail Dialog */}
           <Dialog open={!!selectedDay} onOpenChange={(open) => !open && setSelectedDay(null)}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-[95vw] sm:max-w-lg">
               <DialogHeader>
-                <DialogTitle>
+                <DialogTitle className="text-lg sm:text-xl">
                   {selectedDay && format(selectedDay, "EEEE d 'de' MMMM", { locale: es })}
                 </DialogTitle>
               </DialogHeader>
-              <div className="space-y-3 py-4 max-h-[60vh] overflow-y-auto">
+              <div className="space-y-3 py-4 max-h-[50vh] sm:max-h-[60vh] overflow-y-auto">
                 {selectedDayPosts.length === 0 && (
                   <p className="text-center text-muted-foreground py-8">No hay publicaciones para este día</p>
                 )}
@@ -365,7 +374,7 @@ export default function CalendarioPage() {
                         Hora: {format(parseISO(post.scheduledAt), "HH:mm")}
                       </p>
                     )}
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex flex-wrap gap-2 pt-2">
                       <Button size="sm" variant="outline" onClick={() => openEdit(post)}>
                         <Edit className="h-3 w-3 mr-1" />
                         Editar
@@ -383,9 +392,9 @@ export default function CalendarioPage() {
                   </div>
                 ))}
               </div>
-              <DialogFooter>
+              <DialogFooter className="flex-col sm:flex-row gap-2">
                 <CreatePostDialog 
-                  trigger={<Button><Plus className="h-4 w-4 mr-2" />Nuevo post</Button>}
+                  trigger={<Button className="w-full sm:w-auto"><Plus className="h-4 w-4 mr-2" />Nuevo post</Button>}
                   onSuccess={() => { refetch(); setSelectedDay(null) }}
                 />
               </DialogFooter>
@@ -394,7 +403,7 @@ export default function CalendarioPage() {
 
           {/* Edit Dialog */}
           <Dialog open={!!editingPost} onOpenChange={(open) => !open && setEditingPost(null)}>
-            <DialogContent>
+            <DialogContent className="max-w-[95vw] sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>Editar publicación</DialogTitle>
               </DialogHeader>
@@ -404,8 +413,9 @@ export default function CalendarioPage() {
                   <Textarea
                     value={editContent}
                     onChange={(e) => setEditContent(e.target.value)}
-                    rows={5}
+                    rows={4}
                     maxLength={2200}
+                    className="text-base"
                   />
                   <p className="text-xs text-muted-foreground text-right">
                     {editContent.length}/2200 caracteres
@@ -418,14 +428,15 @@ export default function CalendarioPage() {
                     value={editScheduledAt}
                     onChange={(e) => setEditScheduledAt(e.target.value)}
                     min={new Date().toISOString().slice(0, 16)}
+                    className="text-base"
                   />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setEditingPost(null)}>
+              <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+                <Button variant="outline" onClick={() => setEditingPost(null)} className="w-full sm:w-auto">
                   Cancelar
                 </Button>
-                <Button onClick={handleSaveEdit} disabled={isSubmitting}>
+                <Button onClick={handleSaveEdit} disabled={isSubmitting} className="w-full sm:w-auto">
                   {isSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                   Guardar
                 </Button>

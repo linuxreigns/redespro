@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSocialInsights } from "@/hooks/use-social-insights"
+import { useAIAnalysis } from "@/hooks/use-ai-analysis"
 import Link from "next/link"
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts"
 
@@ -30,6 +31,20 @@ export default function DashboardPage() {
     totalImpressions,
     hasConnectedAccounts 
   } = useSocialInsights()
+
+  const { analysis: aiAnalysis, isAnalyzing, analyzeInsights, error: aiError } = useAIAnalysis()
+
+  const handleAIAnalysis = async () => {
+    if (!socialData) return
+    try {
+      await analyzeInsights({
+        instagram: socialData.instagram,
+        facebook: socialData.facebook,
+      })
+    } catch (err) {
+      console.error("AI analysis error:", err)
+    }
+  }
 
   const formatNumber = (num: number) => {
     if (num >= 1000000) return (num / 1000000).toFixed(1) + "M"
@@ -984,47 +999,196 @@ export default function DashboardPage() {
                 </TabsContent>
               </Tabs>
 
-              {recommendations.length > 0 && (
-                <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Sparkles className="h-5 w-5 text-primary" />
-                      Recomendaciones de experto
-                    </CardTitle>
-                    <CardDescription>Sugerencias personalizadas basadas en tus datos</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                      {recommendations.map((rec, i) => {
-                        const Icon = rec.icon
-                        return (
-                          <div key={i} className="p-4 rounded-lg border bg-card">
-                            <div className="flex items-start gap-3">
-                              <div className={cn(
-                                "flex h-8 w-8 items-center justify-center rounded-lg flex-shrink-0",
-                                rec.priority === "alta" ? "bg-red-100 text-red-600" :
-                                rec.priority === "media" ? "bg-amber-100 text-amber-600" :
-                                "bg-blue-100 text-blue-600"
-                              )}>
-                                <Icon className="h-4 w-4" />
+              {/* AI Analysis Section */}
+              <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+                <CardHeader>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        <Sparkles className="h-5 w-5 text-primary" />
+                        Análisis Inteligente
+                      </CardTitle>
+                      <CardDescription>
+                        {aiAnalysis ? "Análisis generado por IA basado en tus métricas" : "Obtén recomendaciones personalizadas con IA"}
+                      </CardDescription>
+                    </div>
+                    {hasConnectedAccounts && (
+                      <Button 
+                        onClick={handleAIAnalysis} 
+                        disabled={isAnalyzing || !socialData}
+                        size="sm"
+                        className="w-full sm:w-auto"
+                      >
+                        {isAnalyzing ? (
+                          <>
+                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            Analizando...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-4 w-4 mr-2" />
+                            {aiAnalysis ? "Actualizar análisis" : "Analizar con IA"}
+                          </>
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {aiError && (
+                    <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">
+                      {aiError}
+                    </div>
+                  )}
+
+                  {aiAnalysis ? (
+                    <div className="space-y-6">
+                      {/* AI Summary */}
+                      <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
+                        <h4 className="font-semibold text-sm mb-2">Resumen ejecutivo</h4>
+                        <p className="text-sm text-muted-foreground">{aiAnalysis.summary}</p>
+                      </div>
+
+                      {/* Insights Grid */}
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <div className="p-3 rounded-lg bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800">
+                          <h5 className="font-medium text-sm text-green-700 dark:text-green-400 mb-2">Fortalezas</h5>
+                          <ul className="space-y-1">
+                            {aiAnalysis.insights.strengths.map((s, i) => (
+                              <li key={i} className="text-xs text-green-600 dark:text-green-400">• {s}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                          <h5 className="font-medium text-sm text-blue-700 dark:text-blue-400 mb-2">Oportunidades</h5>
+                          <ul className="space-y-1">
+                            {aiAnalysis.insights.opportunities.map((o, i) => (
+                              <li key={i} className="text-xs text-blue-600 dark:text-blue-400">• {o}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        {aiAnalysis.insights.concerns.length > 0 && (
+                          <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                            <h5 className="font-medium text-sm text-amber-700 dark:text-amber-400 mb-2">Áreas de atención</h5>
+                            <ul className="space-y-1">
+                              {aiAnalysis.insights.concerns.map((c, i) => (
+                                <li key={i} className="text-xs text-amber-600 dark:text-amber-400">• {c}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Best Posting Times */}
+                      {aiAnalysis.bestPostingTimes && (
+                        <div className="p-4 rounded-lg border bg-muted/30">
+                          <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+                            <Clock className="h-4 w-4 text-primary" />
+                            Mejores momentos para publicar
+                          </h4>
+                          <div className="flex flex-wrap gap-4">
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">Días recomendados:</p>
+                              <div className="flex flex-wrap gap-1">
+                                {aiAnalysis.bestPostingTimes.days.map((day, i) => (
+                                  <Badge key={i} variant="secondary" className="capitalize">{day}</Badge>
+                                ))}
                               </div>
-                              <div className="flex-1">
-                                <div className="flex items-center gap-2">
-                                  <h4 className="font-medium text-sm">{rec.title}</h4>
-                                  <Badge variant={rec.priority === "alta" ? "destructive" : rec.priority === "media" ? "default" : "secondary"} className="text-[10px] px-1.5">
-                                    {rec.priority}
-                                  </Badge>
-                                </div>
-                                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{rec.description}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-muted-foreground mb-1">Horas recomendadas:</p>
+                              <div className="flex flex-wrap gap-1">
+                                {aiAnalysis.bestPostingTimes.hours.map((hour, i) => (
+                                  <Badge key={i} variant="outline">{hour}</Badge>
+                                ))}
                               </div>
                             </div>
                           </div>
-                        )
-                      })}
+                        </div>
+                      )}
+
+                      {/* AI Recommendations */}
+                      <div>
+                        <h4 className="font-semibold text-sm mb-3">Acciones recomendadas</h4>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          {aiAnalysis.recommendations.map((rec, i) => (
+                            <div key={i} className="p-4 rounded-lg border bg-card">
+                              <div className="flex items-start gap-3">
+                                <div className={cn(
+                                  "flex h-8 w-8 items-center justify-center rounded-lg flex-shrink-0 text-xs font-bold",
+                                  rec.priority === "alta" ? "bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-400" :
+                                  rec.priority === "media" ? "bg-amber-100 text-amber-600 dark:bg-amber-900 dark:text-amber-400" :
+                                  "bg-blue-100 text-blue-600 dark:bg-blue-900 dark:text-blue-400"
+                                )}>
+                                  {i + 1}
+                                </div>
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <h5 className="font-medium text-sm">{rec.title}</h5>
+                                    <Badge variant={rec.priority === "alta" ? "destructive" : rec.priority === "media" ? "default" : "secondary"} className="text-[10px] px-1.5">
+                                      {rec.priority}
+                                    </Badge>
+                                    <Badge variant="outline" className="text-[10px] px-1.5 capitalize">
+                                      {rec.category}
+                                    </Badge>
+                                  </div>
+                                  <p className="text-xs text-muted-foreground mt-1">{rec.description}</p>
+                                  {rec.actionItems.length > 0 && (
+                                    <ul className="mt-2 space-y-1">
+                                      {rec.actionItems.map((action, j) => (
+                                        <li key={j} className="text-xs text-muted-foreground flex items-start gap-1">
+                                          <span className="text-primary mt-0.5">→</span>
+                                          {action}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                  </CardContent>
-                </Card>
-              )}
+                  ) : (
+                    /* Fallback to rule-based recommendations */
+                    recommendations.length > 0 ? (
+                      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        {recommendations.map((rec, i) => {
+                          const Icon = rec.icon
+                          return (
+                            <div key={i} className="p-4 rounded-lg border bg-card">
+                              <div className="flex items-start gap-3">
+                                <div className={cn(
+                                  "flex h-8 w-8 items-center justify-center rounded-lg flex-shrink-0",
+                                  rec.priority === "alta" ? "bg-red-100 text-red-600" :
+                                  rec.priority === "media" ? "bg-amber-100 text-amber-600" :
+                                  "bg-blue-100 text-blue-600"
+                                )}>
+                                  <Icon className="h-4 w-4" />
+                                </div>
+                                <div className="flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <h4 className="font-medium text-sm">{rec.title}</h4>
+                                    <Badge variant={rec.priority === "alta" ? "destructive" : rec.priority === "media" ? "default" : "secondary"} className="text-[10px] px-1.5">
+                                      {rec.priority}
+                                    </Badge>
+                                  </div>
+                                  <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{rec.description}</p>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-center text-muted-foreground py-8">
+                        Conecta tus redes sociales para recibir recomendaciones personalizadas
+                      </p>
+                    )
+                  )}
+                </CardContent>
+              </Card>
             </>
           )}
         </div>

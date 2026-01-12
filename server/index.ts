@@ -11,6 +11,7 @@ import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSoc
 import { getAllSocialInsights } from "./meta/insightsService";
 import { createPost, getUserPosts, updatePost, deletePost, publishScheduledPost, processPendingPosts } from "./meta/publishService";
 import { generateContent } from "./ai/contentGenerator";
+import { analyzeInsights } from "./ai/insightAnalyzer";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS, userMedia } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
@@ -309,6 +310,39 @@ async function main() {
     } catch (error) {
       console.error("Content generation error:", error);
       res.status(500).json({ error: "Failed to generate content" });
+    }
+  });
+
+  server.post("/api/ai/analyze-insights", aiLimiter, verifyCsrfToken, isAuthenticated, async (req: any, res) => {
+    try {
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ 
+          error: "El servicio de análisis IA no está configurado. Contacta al administrador." 
+        });
+      }
+
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const { instagram, facebook, businessType, businessDescription, goals } = req.body;
+
+      if (!instagram && !facebook) {
+        return res.status(400).json({ error: "Se requieren métricas de al menos una red social" });
+      }
+
+      const analysis = await analyzeInsights({
+        instagram,
+        facebook,
+        businessType,
+        businessDescription,
+        goals,
+      });
+
+      res.json(analysis);
+    } catch (error) {
+      console.error("Insight analysis error:", error);
+      const message = error instanceof Error ? error.message : "Error al analizar métricas";
+      res.status(500).json({ error: message });
     }
   });
 
