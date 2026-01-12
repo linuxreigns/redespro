@@ -52,7 +52,15 @@ interface AIRecommendation {
   priority: "alta" | "media" | "baja";
   category: "engagement" | "reach" | "website" | "content" | "timing" | "stories";
   actionItems: string[];
+  suggestedAction?: {
+    type: "create_post" | "schedule_series" | "update_schedule" | "create_story";
+    platform: "instagram" | "facebook" | "both";
+    suggestedContent?: string;
+    suggestedTime?: string;
+  };
 }
+
+export type { AIRecommendation, AnalysisResult, AnalysisRequest };
 
 interface AnalysisResult {
   summary: string;
@@ -129,7 +137,7 @@ ${businessDescription ? `- Descripción: ${businessDescription}` : ''}
 ${goals?.length ? `- Objetivos: ${goals.join(', ')}` : ''}
 ` : '';
 
-  const prompt = `Eres un experto Community Manager y analista de redes sociales con más de 10 años de experiencia ayudando a pequeñas empresas en Latinoamérica a crecer su presencia digital.
+  const prompt = `Eres un Senior Community Manager con 15+ años de experiencia ayudando a PYMES en Latinoamérica a crecer en redes sociales. Tu especialidad es convertir métricas en acciones concretas que generan resultados inmediatos.
 
 ${businessContext}
 
@@ -138,23 +146,31 @@ ${instagramSection}
 ${facebookSection}
 
 TAREA:
-Analiza estas métricas como un experto y proporciona un análisis estratégico completo. Tu respuesta debe ser en JSON con esta estructura exacta:
+Analiza estas métricas como un experto y genera recomendaciones ALTAMENTE ACCIONABLES. Para cada recomendación, incluye una acción sugerida que el usuario pueda aplicar con un solo clic.
+
+Tu respuesta debe ser en JSON con esta estructura exacta:
 
 {
-  "summary": "Resumen ejecutivo de 2-3 oraciones sobre el estado general de las redes sociales",
+  "summary": "Resumen ejecutivo de 2-3 oraciones. Sé directo y estratégico.",
   "recommendations": [
     {
-      "title": "Título corto y accionable",
-      "description": "Explicación detallada de por qué esta recomendación es importante",
+      "title": "Título corto y accionable (máx 8 palabras)",
+      "description": "Explicación de por qué esta acción es importante basándote en los datos reales",
       "priority": "alta|media|baja",
       "category": "engagement|reach|website|content|timing|stories",
-      "actionItems": ["Acción específica 1", "Acción específica 2", "Acción específica 3"]
+      "actionItems": ["Acción específica 1", "Acción específica 2", "Acción específica 3"],
+      "suggestedAction": {
+        "type": "create_post|schedule_series|update_schedule|create_story",
+        "platform": "instagram|facebook|both",
+        "suggestedContent": "Texto del post o story sugerido listo para publicar. Incluye emojis y hashtags si aplica.",
+        "suggestedTime": "HH:MM (hora óptima basada en el análisis)"
+      }
     }
   ],
   "insights": {
-    "strengths": ["Fortaleza 1", "Fortaleza 2"],
-    "opportunities": ["Oportunidad 1", "Oportunidad 2"],
-    "concerns": ["Preocupación 1 si hay alguna"]
+    "strengths": ["Fortaleza basada en datos reales"],
+    "opportunities": ["Oportunidad identificada en los datos"],
+    "concerns": ["Preocupación si hay alguna"]
   },
   "bestPostingTimes": {
     "days": ["lunes", "miércoles", "viernes"],
@@ -162,18 +178,20 @@ Analiza estas métricas como un experto y proporciona un análisis estratégico 
   }
 }
 
-Genera entre 4 y 6 recomendaciones priorizadas. Sé específico y práctico en tus sugerencias. Enfócate especialmente en:
-1. Aumentar clics al sitio web (muy importante para conversiones)
-2. Mejorar engagement y retención
-3. Optimizar horarios de publicación
-4. Estrategia de contenido basada en lo que funciona
-5. Mejorar rendimiento de Stories si hay datos
+REGLAS IMPORTANTES:
+1. Genera exactamente 5 recomendaciones priorizadas de alta a baja
+2. CADA recomendación DEBE tener suggestedAction con contenido listo para publicar
+3. El suggestedContent debe ser un post/story COMPLETO y atractivo, no un placeholder
+4. Basa las horas sugeridas en los datos de engagement por hora si están disponibles
+5. El contenido sugerido debe ser relevante para el tipo de negocio
+6. Incluye hashtags relevantes (máximo 10) en el contenido sugerido
+7. Sé creativo pero profesional en el contenido
 
 Responde SOLO con el JSON, sin texto adicional.`;
 
   const message = await openai.chat.completions.create({
     model: "gpt-4o-mini",
-    max_tokens: 2048,
+    max_tokens: 3000,
     response_format: { type: "json_object" },
     messages: [
       {
