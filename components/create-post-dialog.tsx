@@ -355,7 +355,13 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
               </Button>
             </div>
             <div className="border-2 border-dashed rounded-lg p-4">
-              {media.length > 0 ? (
+              {generatingImage ? (
+                <div className="w-full py-8 flex flex-col items-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                  <span className="text-sm">Generando imagen con IA...</span>
+                  <span className="text-xs">Esto puede tomar 15-30 segundos</span>
+                </div>
+              ) : media.length > 0 ? (
                 <div className="grid grid-cols-4 gap-2">
                   {media.map((item, index) => (
                     <div key={index} className="relative aspect-square rounded-lg overflow-hidden bg-muted">
@@ -363,6 +369,10 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
                         src={item.preview} 
                         alt={item.name}
                         className="w-full h-full object-cover"
+                        onError={(e) => {
+                          console.error("Image load error:", item.preview);
+                          (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect fill='%23ddd' width='100' height='100'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3EError%3C/text%3E%3C/svg%3E";
+                        }}
                       />
                       <button
                         type="button"
