@@ -564,7 +564,7 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
     );
 
     const postsResponse = await fetchWithRetry(
-      `${GRAPH_API_BASE}/${pageId}/posts?fields=id,message,created_time,type,likes.summary(true),comments.summary(true),shares,reactions.summary(true).type(LIKE).as(like_reactions),reactions.summary(true).type(LOVE).as(love_reactions),reactions.summary(true).type(WOW).as(wow_reactions),reactions.summary(true).type(HAHA).as(haha_reactions),reactions.summary(true).type(SAD).as(sad_reactions),reactions.summary(true).type(ANGRY).as(angry_reactions)&limit=25&access_token=${accessToken}`
+      `${GRAPH_API_BASE}/${pageId}/posts?fields=id,message,created_time,reactions.summary(total_count),comments.summary(total_count),shares&limit=25&access_token=${accessToken}`
     );
 
     let recentPosts: FacebookPostInsights[] = [];
@@ -590,8 +590,8 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
         id: post.id,
         message: post.message || "",
         createdTime: post.created_time,
-        type: post.type || "status",
-        likes: post.likes?.summary?.total_count || 0,
+        type: "status",
+        likes: post.reactions?.summary?.total_count || 0,
         comments: post.comments?.summary?.total_count || 0,
         shares: post.shares?.count || 0,
         reach: postInsights.post_reach || 0,
@@ -599,12 +599,12 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
         engagedUsers: postInsights.post_engaged_users || 0,
         clicks: postInsights.post_clicks || 0,
         reactions: {
-          like: post.like_reactions?.summary?.total_count || 0,
-          love: post.love_reactions?.summary?.total_count || 0,
-          wow: post.wow_reactions?.summary?.total_count || 0,
-          haha: post.haha_reactions?.summary?.total_count || 0,
-          sad: post.sad_reactions?.summary?.total_count || 0,
-          angry: post.angry_reactions?.summary?.total_count || 0,
+          like: post.reactions?.summary?.total_count || 0,
+          love: 0,
+          wow: 0,
+          haha: 0,
+          sad: 0,
+          angry: 0,
         },
       };
     });
