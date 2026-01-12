@@ -209,16 +209,22 @@ async function saveInstagramConnection(userId: string, accessToken: string, expi
 }
 
 async function saveFacebookConnection(userId: string, accessToken: string, expiresIn: number, fbUser: any) {
+  console.log("[Facebook OAuth] Saving connection for user:", userId);
+  
   const pagesResponse = await fetch(
     `${GRAPH_API_BASE}/me/accounts?fields=id,name,access_token&access_token=${accessToken}`
   );
   const pagesData = await pagesResponse.json();
+  console.log("[Facebook OAuth] Pages found:", pagesData.data?.length || 0);
 
   if (!pagesData.data || pagesData.data.length === 0) {
+    console.error("[Facebook OAuth] No pages found for user");
     throw new Error("No se encontraron páginas de Facebook");
   }
 
   const page = pagesData.data[0];
+  console.log("[Facebook OAuth] Using page:", page.name, "ID:", page.id);
+  
   const expiresAt = new Date(Date.now() + expiresIn * 1000);
 
   const existing = await db.select()
@@ -243,12 +249,20 @@ async function saveFacebookConnection(userId: string, accessToken: string, expir
     updatedAt: new Date(),
   };
 
-  if (existing.length > 0) {
-    await db.update(socialConnections)
-      .set(connectionData)
-      .where(eq(socialConnections.id, existing[0].id));
-  } else {
-    await db.insert(socialConnections).values(connectionData);
+  try {
+    if (existing.length > 0) {
+      console.log("[Facebook OAuth] Updating existing connection");
+      await db.update(socialConnections)
+        .set(connectionData)
+        .where(eq(socialConnections.id, existing[0].id));
+    } else {
+      console.log("[Facebook OAuth] Creating new connection");
+      await db.insert(socialConnections).values(connectionData);
+    }
+    console.log("[Facebook OAuth] Connection saved successfully");
+  } catch (dbError) {
+    console.error("[Facebook OAuth] Database error:", dbError);
+    throw dbError;
   }
 }
 
