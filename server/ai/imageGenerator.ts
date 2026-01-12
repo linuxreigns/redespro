@@ -112,7 +112,7 @@ export async function generateAndStoreImage(
   const buffer = Buffer.from(imageData.b64_json, "base64");
   const timestamp = Date.now();
   const filename = `ai-generated-${timestamp}.png`;
-  const storagePath = `${userId}/${filename}`;
+  const storagePath = `uploads/${userId}/${filename}`;
 
   try {
     const storage = new Storage();
