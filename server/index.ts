@@ -191,6 +191,7 @@ async function main() {
         platform: socialConnections.platform,
         pageId: socialConnections.pageId,
         pageName: socialConnections.pageName,
+        platformUserId: socialConnections.platformUserId,
         platformUsername: socialConnections.platformUsername,
         connectedAt: socialConnections.connectedAt,
         expiresAt: socialConnections.accessTokenExpiresAt,
@@ -203,10 +204,18 @@ async function main() {
         hasPageId: !!c.pageId,
       }));
 
+      const insights = await getAllSocialInsights(userId);
+
       res.json({
         userId,
         connectionCount: connections.length,
         connections: result,
+        insightsStatus: {
+          instagramOk: !!insights.instagram,
+          facebookOk: !!insights.facebook,
+          instagramError: insights.instagramError,
+          facebookError: insights.facebookError,
+        }
       });
     } catch (error: any) {
       console.error("Debug endpoint error:", error);
