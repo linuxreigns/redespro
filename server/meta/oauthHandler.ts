@@ -61,8 +61,10 @@ export function getMetaAuthUrl(req: Request, res: Response) {
 }
 
 export async function handleMetaCallback(req: Request, res: Response) {
+  console.log("[Meta OAuth] Callback received for path:", req.path);
   const { code, state, error, error_description } = req.query;
   const platform = req.path.includes("instagram") ? "instagram" : "facebook";
+  console.log("[Meta OAuth] Platform:", platform, "Code exists:", !!code, "State exists:", !!state);
 
   if (error) {
     console.error("Meta OAuth error:", error, error_description);
@@ -70,12 +72,15 @@ export async function handleMetaCallback(req: Request, res: Response) {
   }
 
   if (!code || !state) {
+    console.error("[Meta OAuth] Missing code or state");
     return res.redirect("/conectar-redes?error=Parámetros inválidos");
   }
 
   try {
     const userId = (req as any).user?.claims?.sub;
+    console.log("[Meta OAuth] User ID from session:", userId);
     if (!userId) {
+      console.error("[Meta OAuth] No user ID in session - user not authenticated");
       return res.redirect("/conectar-redes?error=No autenticado");
     }
 
