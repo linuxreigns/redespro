@@ -473,6 +473,7 @@ async function main() {
         success: true,
         image: {
           url: image.url,
+          previewUrl: image.previewUrl,
           revisedPrompt: image.revisedPrompt,
         }
       });

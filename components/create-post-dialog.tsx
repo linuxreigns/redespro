@@ -121,7 +121,7 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
       setMedia(prev => [...prev, {
         url: data.image.url,
         name: `ai-generated-${Date.now()}.png`,
-        preview: data.image.url,
+        preview: data.image.previewUrl || data.image.url,
       }])
 
       toast({ title: "Imagen generada", description: "La imagen fue creada con IA exitosamente" })

@@ -11,6 +11,7 @@ interface ImageGenerationRequest {
 
 interface GeneratedImage {
   url: string;
+  previewUrl?: string;
   storedPath?: string;
   revisedPrompt?: string;
 }
@@ -130,9 +131,15 @@ export async function generateAndStoreImage(
     });
 
     const publicUrl = `/objects/${storagePath}`;
+    
+    const [signedUrl] = await file.getSignedUrl({
+      action: "read",
+      expires: Date.now() + 24 * 60 * 60 * 1000,
+    });
 
     return {
       url: publicUrl,
+      previewUrl: signedUrl,
       storedPath: storagePath,
       revisedPrompt: imageData.revised_prompt,
     };
