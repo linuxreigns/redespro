@@ -175,6 +175,45 @@ async function main() {
     }
   });
 
+  server.get("/api/social/debug", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "No autenticado" });
+      }
+
+      const { db } = await import("./db");
+      const { socialConnections } = await import("../shared/models/auth");
+      const { eq } = await import("drizzle-orm");
+
+      const connections = await db.select({
+        id: socialConnections.id,
+        platform: socialConnections.platform,
+        pageId: socialConnections.pageId,
+        pageName: socialConnections.pageName,
+        platformUsername: socialConnections.platformUsername,
+        connectedAt: socialConnections.connectedAt,
+        expiresAt: socialConnections.accessTokenExpiresAt,
+      }).from(socialConnections).where(eq(socialConnections.userId, userId));
+
+      const now = new Date();
+      const result = connections.map(c => ({
+        ...c,
+        isExpired: c.expiresAt ? now > c.expiresAt : false,
+        hasPageId: !!c.pageId,
+      }));
+
+      res.json({
+        userId,
+        connectionCount: connections.length,
+        connections: result,
+      });
+    } catch (error: any) {
+      console.error("Debug endpoint error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   server.get("/api/social/history", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub;

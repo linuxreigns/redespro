@@ -527,6 +527,8 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
 }
 
 export async function getFacebookInsights(userId: string): Promise<FacebookInsights | null> {
+  console.log("[Facebook Insights] Fetching for user:", userId);
+  
   const connection = await db.select()
     .from(socialConnections)
     .where(and(
@@ -536,14 +538,23 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
     .limit(1);
 
   if (connection.length === 0) {
+    console.log("[Facebook Insights] No Facebook connection found in database");
     return null;
   }
 
   const conn = connection[0];
+  console.log("[Facebook Insights] Connection found - pageId:", conn.pageId, "pageName:", conn.pageName);
+  
   const pageId = conn.pageId;
   const accessToken = decryptToken(conn.pageAccessToken || conn.accessToken || "");
 
   if (!pageId) {
+    console.log("[Facebook Insights] No pageId in connection");
+    return null;
+  }
+  
+  if (!accessToken) {
+    console.log("[Facebook Insights] No access token available");
     return null;
   }
 
@@ -746,8 +757,8 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
       topCities,
       topCountries,
     };
-  } catch (error) {
-    console.error("Error fetching Facebook insights:", error);
+  } catch (error: any) {
+    console.error("[Facebook Insights] Error:", error?.message || error);
     throw error;
   }
 }
