@@ -2,41 +2,160 @@
 
 import { useState, useEffect, useCallback } from "react";
 
-interface InstagramInsights {
+export interface InstagramPostInsights {
+  id: string;
+  caption: string;
+  mediaType: string;
+  mediaUrl: string;
+  timestamp: string;
+  likeCount: number;
+  commentsCount: number;
+  reach?: number;
+  impressions?: number;
+  engagement?: number;
+  saved?: number;
+  shares?: number;
+  plays?: number;
+}
+
+export interface AudienceDemographics {
+  ageGender: Record<string, number>;
+  cities: Record<string, number>;
+  countries: Record<string, number>;
+}
+
+export interface InstagramStoryInsights {
+  id: string;
+  mediaType: string;
+  mediaUrl: string;
+  timestamp: string;
+  impressions: number;
+  reach: number;
+  replies: number;
+  tapsForward: number;
+  tapsBack: number;
+  exits: number;
+}
+
+export interface InstagramInsights {
   followers: number;
   followersGrowth: number;
+  following: number;
   reach: number;
   reachGrowth: number;
   impressions: number;
   profileViews: number;
   websiteClicks: number;
+  emailContacts: number;
+  phoneCallClicks: number;
+  textMessageClicks: number;
+  getDirectionsClicks: number;
   mediaCount: number;
   engagementRate: number;
-  recentPosts: Array<{
-    id: string;
-    caption: string;
-    mediaType: string;
-    mediaUrl: string;
-    timestamp: string;
-    likeCount: number;
-    commentsCount: number;
+  totalLikes: number;
+  totalComments: number;
+  totalSaved: number;
+  totalShares: number;
+  avgLikesPerPost: number;
+  avgCommentsPerPost: number;
+  avgReachPerPost: number;
+  avgEngagementPerPost: number;
+  bestPerformingPost: InstagramPostInsights | null;
+  worstPerformingPost: InstagramPostInsights | null;
+  recentPosts: InstagramPostInsights[];
+  recentStories: InstagramStoryInsights[];
+  storyMetrics: {
+    totalImpressions: number;
+    totalReach: number;
+    totalReplies: number;
+    avgExitRate: number;
+    avgCompletionRate: number;
+  };
+  audienceDemographics: AudienceDemographics | null;
+  dailyMetrics: Array<{
+    date: string;
+    reach: number;
+    impressions: number;
+    profileViews: number;
+    websiteClicks: number;
+    followers: number;
   }>;
+  contentTypeBreakdown: {
+    images: { count: number; avgEngagement: number };
+    videos: { count: number; avgEngagement: number };
+    carousels: { count: number; avgEngagement: number };
+    reels: { count: number; avgEngagement: number };
+  };
+  hourlyEngagement: Record<number, number>;
+  dayOfWeekEngagement: Record<string, number>;
 }
 
-interface FacebookInsights {
+export interface FacebookPostInsights {
+  id: string;
+  message: string;
+  createdTime: string;
+  type: string;
+  likes: number;
+  comments: number;
+  shares: number;
+  reach?: number;
+  impressions?: number;
+  engagedUsers?: number;
+  clicks?: number;
+  reactions?: {
+    like: number;
+    love: number;
+    wow: number;
+    haha: number;
+    sad: number;
+    angry: number;
+  };
+}
+
+export interface FacebookInsights {
   pageLikes: number;
+  pageLikesGrowth: number;
   pageFollowers: number;
+  pageFollowersGrowth: number;
   pageReach: number;
+  pageReachGrowth: number;
   pageImpressions: number;
+  pageImpressionsGrowth: number;
+  pageViews: number;
+  pageViewsGrowth: number;
   postEngagements: number;
-  recentPosts: Array<{
-    id: string;
-    message: string;
-    createdTime: string;
-    likes: number;
-    comments: number;
-    shares: number;
+  postEngagementsGrowth: number;
+  pageEngagedUsers: number;
+  websiteClicks: number;
+  ctaClicks: number;
+  phoneClicks: number;
+  directionsClicks: number;
+  newFans: number;
+  unlikes: number;
+  netFansGrowth: number;
+  videoViews: number;
+  videoViewTime: number;
+  avgVideoViews: number;
+  totalReactions: number;
+  totalComments: number;
+  totalShares: number;
+  avgReachPerPost: number;
+  avgEngagementPerPost: number;
+  bestPerformingPost: FacebookPostInsights | null;
+  recentPosts: FacebookPostInsights[];
+  audienceDemographics: AudienceDemographics | null;
+  dailyMetrics: Array<{
+    date: string;
+    reach: number;
+    impressions: number;
+    pageViews: number;
+    engagedUsers: number;
+    newFans: number;
   }>;
+  hourlyEngagement: Record<number, number>;
+  dayOfWeekEngagement: Record<string, number>;
+  topCities: Array<{ city: string; fans: number }>;
+  topCountries: Array<{ country: string; fans: number }>;
 }
 
 interface SocialInsightsData {
@@ -87,7 +206,7 @@ export function useSocialInsights() {
 
   const totalEngagement =
     (data?.instagram?.recentPosts?.reduce(
-      (sum, post) => sum + post.likeCount + post.commentsCount,
+      (sum, post) => sum + (post.engagement || post.likeCount + post.commentsCount),
       0
     ) || 0) +
     (data?.facebook?.recentPosts?.reduce(
@@ -98,6 +217,18 @@ export function useSocialInsights() {
   const totalPosts =
     (data?.instagram?.recentPosts?.length || 0) +
     (data?.facebook?.recentPosts?.length || 0);
+
+  const totalProfileViews = 
+    (data?.instagram?.profileViews || 0) + (data?.facebook?.pageViews || 0);
+
+  const totalWebsiteClicks =
+    (data?.instagram?.websiteClicks || 0) + (data?.facebook?.websiteClicks || 0);
+
+  const totalReach =
+    (data?.instagram?.reach || 0) + (data?.facebook?.pageReach || 0);
+
+  const totalImpressions =
+    (data?.instagram?.impressions || 0) + (data?.facebook?.pageImpressions || 0);
 
   const hasConnectedAccounts =
     data?.instagram !== null || data?.facebook !== null;
@@ -110,6 +241,10 @@ export function useSocialInsights() {
     totalFollowers,
     totalEngagement,
     totalPosts,
+    totalProfileViews,
+    totalWebsiteClicks,
+    totalReach,
+    totalImpressions,
     hasConnectedAccounts,
   };
 }

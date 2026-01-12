@@ -3,16 +3,20 @@
 import { cn } from "@/lib/utils"
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { TrendingUp, TrendingDown, Minus, MessageCircle, Phone, FileText, Eye, ShoppingCart, Users, Heart, RefreshCw, AlertCircle, Instagram, Facebook, Loader2 } from "lucide-react"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { TrendingUp, TrendingDown, Minus, MessageCircle, Phone, Eye, Users, Heart, RefreshCw, AlertCircle, Instagram, Facebook, Loader2, Globe, MapPin, BarChart3, Clock, Calendar, Target, Zap, ThumbsUp, Share2, Bookmark, Play, MousePointer, Mail, Navigation, Image as ImageIcon, Video, Layers, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useOnboarding } from "@/lib/onboarding-context"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Progress } from "@/components/ui/progress"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSocialInsights } from "@/hooks/use-social-insights"
 import Link from "next/link"
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts"
+
+const CHART_COLORS = ["#8b5cf6", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#ec4899"]
 
 export default function DashboardPage() {
-  const { data } = useOnboarding()
   const { 
     data: socialData, 
     isLoading, 
@@ -20,85 +24,195 @@ export default function DashboardPage() {
     refetch, 
     totalFollowers, 
     totalEngagement,
+    totalProfileViews,
+    totalWebsiteClicks,
+    totalReach,
+    totalImpressions,
     hasConnectedAccounts 
   } = useSocialInsights()
 
-  const getKPIs = () => {
-    if (hasConnectedAccounts && socialData) {
-      return [
-        {
-          title: "Seguidores totales",
-          value: totalFollowers.toLocaleString(),
-          change: "+0%",
-          trend: "stable" as const,
-          icon: Users,
-          source: socialData.instagram ? "Instagram + Facebook" : "Facebook",
-        },
-        {
-          title: "Engagement total",
-          value: totalEngagement.toLocaleString(),
-          change: "+0%",
-          trend: "stable" as const,
-          icon: Heart,
-          source: "Últimas publicaciones",
-        },
-        {
-          title: "Tasa de engagement",
-          value: `${socialData.instagram?.engagementRate || 0}%`,
-          change: "+0%",
-          trend: "stable" as const,
-          icon: TrendingUp,
-          source: "Instagram",
-        },
-      ]
-    }
-
-    const baseKPIs = [
-      {
-        title: data.businessProfile.objective === "mensajes" ? "Mensajes recibidos" : "Clics totales",
-        value: data.businessProfile.objective === "mensajes" ? "127" : "89",
-        change: data.businessProfile.objective === "mensajes" ? "+18%" : "+24%",
-        trend: "up" as const,
-        icon: data.businessProfile.objective === "mensajes" ? MessageCircle : Eye,
-      },
-      {
-        title: data.businessProfile.whatsappActive ? "Clics a WhatsApp" : "Mensajes directos",
-        value: "89",
-        change: "+24%",
-        trend: "up" as const,
-        icon: data.businessProfile.whatsappActive ? Phone : MessageCircle,
-      },
-      {
-        title: "Publicaciones activas",
-        value: "12",
-        change: "0%",
-        trend: "stable" as const,
-        icon: FileText,
-      },
-    ]
-
-    if (data.businessProfile.objective === "ventas") {
-      baseKPIs[0] = {
-        title: "Conversiones",
-        value: "34",
-        change: "+15%",
-        trend: "up" as const,
-        icon: ShoppingCart,
-      }
-    } else if (data.businessProfile.objective === "visitas") {
-      baseKPIs[0] = {
-        title: "Visitas al perfil",
-        value: "456",
-        change: "+22%",
-        trend: "up" as const,
-        icon: Eye,
-      }
-    }
-
-    return baseKPIs
+  const formatNumber = (num: number) => {
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + "M"
+    if (num >= 1000) return (num / 1000).toFixed(1) + "K"
+    return num.toLocaleString()
   }
 
-  const kpis = getKPIs()
+  const getEngagementRating = (rate: number) => {
+    if (rate >= 6) return { label: "Excelente", color: "text-green-500", bg: "bg-green-100" }
+    if (rate >= 3) return { label: "Bueno", color: "text-blue-500", bg: "bg-blue-100" }
+    if (rate >= 1) return { label: "Promedio", color: "text-yellow-500", bg: "bg-yellow-100" }
+    return { label: "Bajo", color: "text-red-500", bg: "bg-red-100" }
+  }
+
+  const generateRecommendations = () => {
+    const recommendations: Array<{ title: string; description: string; priority: "alta" | "media" | "baja"; icon: any }> = []
+    
+    if (socialData?.instagram) {
+      const ig = socialData.instagram
+      
+      if (ig.engagementRate < 1) {
+        recommendations.push({
+          title: "Mejorar engagement en Instagram",
+          description: "Tu tasa está por debajo del 1%. Usa más llamados a la acción, responde comentarios rápidamente y publica contenido interactivo como encuestas.",
+          priority: "alta",
+          icon: Heart
+        })
+      }
+      
+      if (ig.websiteClicks < 10) {
+        recommendations.push({
+          title: "Aumentar clics al sitio web",
+          description: "Usa el sticker de enlace en Stories, menciona tu link en bio frecuentemente y crea contenido que dirija al sitio.",
+          priority: "alta",
+          icon: Globe
+        })
+      }
+      
+      if (ig.profileViews > 0 && ig.websiteClicks / ig.profileViews < 0.05) {
+        recommendations.push({
+          title: "Optimizar conversión de perfil",
+          description: `Solo ${Math.round((ig.websiteClicks / ig.profileViews) * 100)}% de visitas hace clic en tu web. Mejora tu bio con propuesta de valor clara.`,
+          priority: "media",
+          icon: Target
+        })
+      }
+      
+      const bestType = Object.entries(ig.contentTypeBreakdown)
+        .filter(([_, data]) => data.count > 0)
+        .sort((a, b) => b[1].avgEngagement - a[1].avgEngagement)[0]
+      
+      if (bestType) {
+        const typeNames: Record<string, string> = { images: "imágenes", videos: "videos", carousels: "carruseles", reels: "reels" }
+        recommendations.push({
+          title: `Potenciar ${typeNames[bestType[0]]}`,
+          description: `Este formato tiene ${bestType[1].avgEngagement} interacciones promedio. Aumenta su frecuencia para maximizar resultados.`,
+          priority: "media",
+          icon: Zap
+        })
+      }
+      
+      if (ig.totalSaved > ig.totalLikes * 0.1) {
+        recommendations.push({
+          title: "Capitalizar contenido guardado",
+          description: "Tu contenido tiene alta tasa de guardados. Crea más contenido educativo o de referencia.",
+          priority: "baja",
+          icon: Bookmark
+        })
+      }
+      
+      if (ig.storyMetrics && ig.storyMetrics.avgExitRate > 50) {
+        recommendations.push({
+          title: "Mejorar retención en Stories",
+          description: `Tu tasa de salida es del ${ig.storyMetrics.avgExitRate}%. Crea contenido más cautivador en los primeros segundos y usa encuestas o preguntas interactivas.`,
+          priority: "media",
+          icon: Eye
+        })
+      }
+      
+      if (ig.storyMetrics && ig.storyMetrics.totalReplies < 5 && ig.storyMetrics.totalImpressions > 100) {
+        recommendations.push({
+          title: "Aumentar interacción en Stories",
+          description: "Pocas respuestas en Stories. Usa stickers de preguntas, encuestas y sliders de emoji para fomentar participación.",
+          priority: "media",
+          icon: MessageCircle
+        })
+      }
+    }
+    
+    if (socialData?.facebook) {
+      const fb = socialData.facebook
+      
+      if (fb.websiteClicks < 10) {
+        recommendations.push({
+          title: "Aumentar tráfico web desde Facebook",
+          description: "Añade botones de CTA claros en publicaciones y actualiza el botón de acción de tu página.",
+          priority: "alta",
+          icon: MousePointer
+        })
+      }
+      
+      if (fb.netFansGrowth < 0) {
+        recommendations.push({
+          title: "Retener seguidores de Facebook",
+          description: "Estás perdiendo más fans de los que ganas. Revisa frecuencia y calidad de contenido.",
+          priority: "alta",
+          icon: Users
+        })
+      }
+      
+      if (fb.videoViews > 0 && fb.videoViewTime / fb.videoViews < 10000) {
+        recommendations.push({
+          title: "Mejorar retención de videos",
+          description: "El tiempo promedio de visualización es bajo. Captura atención en los primeros 3 segundos.",
+          priority: "media",
+          icon: Play
+        })
+      }
+    }
+    
+    if (!hasConnectedAccounts) {
+      recommendations.push({
+        title: "Conectar redes sociales",
+        description: "Conecta Instagram y Facebook para obtener análisis detallados y recomendaciones personalizadas.",
+        priority: "alta",
+        icon: AlertCircle
+      })
+    }
+    
+    return recommendations.slice(0, 6)
+  }
+
+  const recommendations = generateRecommendations()
+
+  const getHourlyChartData = () => {
+    const hours = Array.from({ length: 24 }, (_, i) => i)
+    return hours.map(hour => ({
+      hour: `${hour}:00`,
+      instagram: socialData?.instagram?.hourlyEngagement?.[hour] || 0,
+      facebook: socialData?.facebook?.hourlyEngagement?.[hour] || 0,
+    }))
+  }
+
+  const getDayOfWeekChartData = () => {
+    const days = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"]
+    const dayLabels = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
+    return days.map((day, i) => ({
+      day: dayLabels[i],
+      instagram: socialData?.instagram?.dayOfWeekEngagement?.[day] || 0,
+      facebook: socialData?.facebook?.dayOfWeekEngagement?.[day] || 0,
+    }))
+  }
+
+  const getContentTypeData = () => {
+    if (!socialData?.instagram?.contentTypeBreakdown) return []
+    const breakdown = socialData.instagram.contentTypeBreakdown
+    return [
+      { name: "Imágenes", value: breakdown.images.count, engagement: breakdown.images.avgEngagement },
+      { name: "Videos", value: breakdown.videos.count, engagement: breakdown.videos.avgEngagement },
+      { name: "Carruseles", value: breakdown.carousels.count, engagement: breakdown.carousels.avgEngagement },
+      { name: "Reels", value: breakdown.reels.count, engagement: breakdown.reels.avgEngagement },
+    ].filter(item => item.value > 0)
+  }
+
+  const getDailyTrendData = () => {
+    const igData = socialData?.instagram?.dailyMetrics || []
+    const fbData = socialData?.facebook?.dailyMetrics || []
+    
+    const allDates = new Set([...igData.map(d => d.date), ...fbData.map(d => d.date)])
+    const sortedDates = Array.from(allDates).sort()
+    
+    return sortedDates.map(date => {
+      const ig = igData.find(d => d.date === date)
+      const fb = fbData.find(d => d.date === date)
+      return {
+        date: new Date(date).toLocaleDateString("es", { day: "numeric", month: "short" }),
+        reach: (ig?.reach || 0) + (fb?.reach || 0),
+        impressions: (ig?.impressions || 0) + (fb?.impressions || 0),
+        profileViews: (ig?.profileViews || 0) + (fb?.pageViews || 0),
+        websiteClicks: (ig?.websiteClicks || 0),
+      }
+    })
+  }
 
   return (
     <AuthGuard>
@@ -106,11 +220,11 @@ export default function DashboardPage() {
         <div className="space-y-6">
           <div className="flex items-start justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-balance">Resumen general</h1>
+              <h1 className="text-3xl font-bold">Dashboard Analítico</h1>
               <p className="text-muted-foreground">
                 {hasConnectedAccounts 
-                  ? "Datos en tiempo real de tus redes sociales" 
-                  : "Últimos 7 días de tu presencia en redes sociales"}
+                  ? "Análisis completo de tus redes sociales en tiempo real" 
+                  : "Conecta tus redes para ver datos reales"}
               </p>
             </div>
             {hasConnectedAccounts && (
@@ -132,10 +246,10 @@ export default function DashboardPage() {
                 <AlertCircle className="h-5 w-5 text-amber-600" />
                 <div className="flex-1">
                   <p className="font-medium text-amber-800 dark:text-amber-200">
-                    Conecta tus redes sociales para ver datos reales
+                    Conecta tus redes sociales para análisis completo
                   </p>
                   <p className="text-sm text-amber-700 dark:text-amber-300">
-                    Los datos mostrados son de ejemplo. Conecta Instagram o Facebook para ver tus métricas reales.
+                    Obtén métricas detalladas, análisis de audiencia y recomendaciones personalizadas.
                   </p>
                 </div>
                 <Button asChild size="sm">
@@ -146,190 +260,771 @@ export default function DashboardPage() {
           )}
 
           {isLoading && (
-            <div className="flex items-center justify-center py-8">
+            <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
               <span className="ml-2 text-muted-foreground">Cargando datos...</span>
             </div>
           )}
 
-          {!isLoading && (
+          {!isLoading && hasConnectedAccounts && (
             <>
-              {/* KPI Cards */}
-              <div className="grid gap-4 md:grid-cols-3">
-                {kpis.map((kpi) => {
-                  const Icon = kpi.icon
-                  const TrendIcon = kpi.trend === "up" ? TrendingUp : kpi.trend === "down" ? TrendingDown : Minus
-
-                  return (
-                    <Card key={kpi.title}>
-                      <CardHeader className="flex flex-row items-center justify-between pb-2">
-                        <CardTitle className="text-sm font-medium text-muted-foreground">{kpi.title}</CardTitle>
-                        <Icon className="h-4 w-4 text-muted-foreground" />
-                      </CardHeader>
-                      <CardContent>
-                        <div className="flex items-end justify-between">
-                          <div>
-                            <div className="text-3xl font-bold">{kpi.value}</div>
-                            <div className="mt-1 flex items-center gap-1 text-xs">
-                              <TrendIcon
-                                className={cn(
-                                  "h-3 w-3",
-                                  kpi.trend === "up" && "text-success",
-                                  kpi.trend === "down" && "text-destructive",
-                                  kpi.trend === "stable" && "text-muted-foreground",
-                                )}
-                              />
-                              <span
-                                className={cn(
-                                  "font-medium",
-                                  kpi.trend === "up" && "text-success",
-                                  kpi.trend === "down" && "text-destructive",
-                                  kpi.trend === "stable" && "text-muted-foreground",
-                                )}
-                              >
-                                {kpi.change}
-                              </span>
-                              <span className="text-muted-foreground">vs. semana pasada</span>
-                            </div>
-                          </div>
-                          <Badge
-                            variant={kpi.trend === "up" ? "default" : kpi.trend === "down" ? "destructive" : "secondary"}
-                            className="text-xs"
-                          >
-                            {kpi.trend === "up" ? "Mejorando" : kpi.trend === "down" ? "Atención" : "Estable"}
-                          </Badge>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
-              </div>
-
-              {/* Connected Accounts Summary */}
-              {hasConnectedAccounts && socialData && (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {socialData.instagram && (
-                    <Card>
-                      <CardHeader className="flex flex-row items-center gap-2 pb-2">
-                        <Instagram className="h-5 w-5 text-pink-500" />
-                        <CardTitle className="text-base">Instagram</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-3">
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                          <div>
-                            <p className="text-muted-foreground">Seguidores</p>
-                            <p className="text-xl font-bold">{socialData.instagram.followers.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Publicaciones</p>
-                            <p className="text-xl font-bold">{socialData.instagram.mediaCount}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Alcance</p>
-                            <p className="text-xl font-bold">{socialData.instagram.reach.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Engagement</p>
-                            <p className="text-xl font-bold">{socialData.instagram.engagementRate}%</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )}
-
-                  {socialData.facebook && (
-                    <Card>
-                      <CardHeader className="flex flex-row items-center gap-2 pb-2">
-                        <Facebook className="h-5 w-5 text-blue-500" />
-                        <CardTitle className="text-base">Facebook</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-3">
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                          <div>
-                            <p className="text-muted-foreground">Seguidores</p>
-                            <p className="text-xl font-bold">{socialData.facebook.pageFollowers.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Me gusta</p>
-                            <p className="text-xl font-bold">{socialData.facebook.pageLikes.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Impresiones</p>
-                            <p className="text-xl font-bold">{socialData.facebook.pageImpressions.toLocaleString()}</p>
-                          </div>
-                          <div>
-                            <p className="text-muted-foreground">Interacciones</p>
-                            <p className="text-xl font-bold">{socialData.facebook.postEngagements.toLocaleString()}</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )}
-                </div>
-              )}
-
-              {/* Recent Posts */}
-              {hasConnectedAccounts && socialData && (socialData.instagram?.recentPosts?.length || socialData.facebook?.recentPosts?.length) && (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <Card>
-                  <CardHeader>
-                    <CardTitle>Publicaciones recientes</CardTitle>
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Seguidores totales</CardTitle>
+                    <Users className="h-4 w-4 text-muted-foreground" />
                   </CardHeader>
                   <CardContent>
-                    <div className="space-y-4">
-                      {socialData.instagram?.recentPosts?.slice(0, 5).map((post) => (
-                        <div key={post.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
-                          <Instagram className="h-5 w-5 text-pink-500 mt-1" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm line-clamp-2">{post.caption || "(Sin texto)"}</p>
-                            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                              <span>{post.likeCount} likes</span>
-                              <span>{post.commentsCount} comentarios</span>
-                              <span>{new Date(post.timestamp).toLocaleDateString()}</span>
+                    <div className="text-3xl font-bold">{formatNumber(totalFollowers)}</div>
+                    <div className="flex items-center gap-2 mt-1">
+                      {socialData?.instagram && <Badge variant="outline" className="text-xs"><Instagram className="h-3 w-3 mr-1" />{formatNumber(socialData.instagram.followers)}</Badge>}
+                      {socialData?.facebook && <Badge variant="outline" className="text-xs"><Facebook className="h-3 w-3 mr-1" />{formatNumber(socialData.facebook.pageFollowers)}</Badge>}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Visitas al perfil</CardTitle>
+                    <Eye className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-bold">{formatNumber(totalProfileViews)}</div>
+                    <p className="text-xs text-muted-foreground mt-1">Últimas 24 horas</p>
+                  </CardContent>
+                </Card>
+
+                <Card className="border-primary/30 bg-primary/5">
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium">Clics al sitio web</CardTitle>
+                    <Globe className="h-4 w-4 text-primary" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-bold text-primary">{formatNumber(totalWebsiteClicks)}</div>
+                    <p className="text-xs text-muted-foreground mt-1">Tráfico desde redes</p>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Alcance total</CardTitle>
+                    <BarChart3 className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-bold">{formatNumber(totalReach)}</div>
+                    <p className="text-xs text-muted-foreground mt-1">Cuentas únicas alcanzadas</p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Impresiones</CardTitle>
+                    <Eye className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold">{formatNumber(totalImpressions)}</div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">Interacciones</CardTitle>
+                    <Heart className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold">{formatNumber(totalEngagement)}</div>
+                  </CardContent>
+                </Card>
+
+                {socialData?.instagram && (
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Tasa de engagement</CardTitle>
+                      <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex items-center gap-2">
+                        <span className="text-2xl font-bold">{socialData.instagram.engagementRate}%</span>
+                        <Badge className={cn("text-xs", getEngagementRating(socialData.instagram.engagementRate).bg, getEngagementRating(socialData.instagram.engagementRate).color)}>
+                          {getEngagementRating(socialData.instagram.engagementRate).label}
+                        </Badge>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {socialData?.instagram && (
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between pb-2">
+                      <CardTitle className="text-sm font-medium text-muted-foreground">Guardados</CardTitle>
+                      <Bookmark className="h-4 w-4 text-muted-foreground" />
+                    </CardHeader>
+                    <CardContent>
+                      <div className="text-2xl font-bold">{formatNumber(socialData.instagram.totalSaved)}</div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+
+              <Tabs defaultValue="overview" className="space-y-4">
+                <TabsList className="grid w-full grid-cols-5 lg:w-auto lg:inline-grid">
+                  <TabsTrigger value="overview">Resumen</TabsTrigger>
+                  <TabsTrigger value="content">Contenido</TabsTrigger>
+                  <TabsTrigger value="audience">Audiencia</TabsTrigger>
+                  <TabsTrigger value="timing">Horarios</TabsTrigger>
+                  <TabsTrigger value="actions">Acciones</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="overview" className="space-y-4">
+                  {getDailyTrendData().length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Tendencia de métricas</CardTitle>
+                        <CardDescription>Alcance e impresiones de los últimos días</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="h-[300px]">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={getDailyTrendData()}>
+                              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                              <XAxis dataKey="date" className="text-xs" />
+                              <YAxis className="text-xs" />
+                              <Tooltip />
+                              <Area type="monotone" dataKey="reach" name="Alcance" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.3} />
+                              <Area type="monotone" dataKey="impressions" name="Impresiones" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.3} />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {socialData?.instagram && (
+                      <Card>
+                        <CardHeader className="flex flex-row items-center gap-2 pb-2">
+                          <Instagram className="h-5 w-5 text-pink-500" />
+                          <div>
+                            <CardTitle className="text-base">Instagram</CardTitle>
+                            <CardDescription>Resumen de métricas</CardDescription>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div className="grid grid-cols-3 gap-4 text-sm">
+                            <div className="text-center p-3 rounded-lg bg-muted/50">
+                              <p className="text-muted-foreground text-xs">Seguidores</p>
+                              <p className="text-lg font-bold">{formatNumber(socialData.instagram.followers)}</p>
+                            </div>
+                            <div className="text-center p-3 rounded-lg bg-muted/50">
+                              <p className="text-muted-foreground text-xs">Posts</p>
+                              <p className="text-lg font-bold">{socialData.instagram.mediaCount}</p>
+                            </div>
+                            <div className="text-center p-3 rounded-lg bg-muted/50">
+                              <p className="text-muted-foreground text-xs">Engagement</p>
+                              <p className="text-lg font-bold">{socialData.instagram.engagementRate}%</p>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                      {socialData.facebook?.recentPosts?.slice(0, 5).map((post) => (
-                        <div key={post.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
-                          <Facebook className="h-5 w-5 text-blue-500 mt-1" />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm line-clamp-2">{post.message || "(Sin texto)"}</p>
-                            <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                              <span>{post.likes} likes</span>
-                              <span>{post.comments} comentarios</span>
-                              <span>{post.shares} compartidos</span>
-                              <span>{new Date(post.createdTime).toLocaleDateString()}</span>
+                          <div className="space-y-2">
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Alcance</span>
+                              <span className="font-medium">{formatNumber(socialData.instagram.reach)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Impresiones</span>
+                              <span className="font-medium">{formatNumber(socialData.instagram.impressions)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Visitas al perfil</span>
+                              <span className="font-medium">{formatNumber(socialData.instagram.profileViews)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Clics al sitio web</span>
+                              <span className="font-medium text-primary">{formatNumber(socialData.instagram.websiteClicks)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Promedio likes/post</span>
+                              <span className="font-medium">{socialData.instagram.avgLikesPerPost}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Promedio comentarios/post</span>
+                              <span className="font-medium">{socialData.instagram.avgCommentsPerPost}</span>
                             </div>
                           </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {socialData?.facebook && (
+                      <Card>
+                        <CardHeader className="flex flex-row items-center gap-2 pb-2">
+                          <Facebook className="h-5 w-5 text-blue-500" />
+                          <div>
+                            <CardTitle className="text-base">Facebook</CardTitle>
+                            <CardDescription>Resumen de métricas</CardDescription>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div className="grid grid-cols-3 gap-4 text-sm">
+                            <div className="text-center p-3 rounded-lg bg-muted/50">
+                              <p className="text-muted-foreground text-xs">Seguidores</p>
+                              <p className="text-lg font-bold">{formatNumber(socialData.facebook.pageFollowers)}</p>
+                            </div>
+                            <div className="text-center p-3 rounded-lg bg-muted/50">
+                              <p className="text-muted-foreground text-xs">Me gusta</p>
+                              <p className="text-lg font-bold">{formatNumber(socialData.facebook.pageLikes)}</p>
+                            </div>
+                            <div className="text-center p-3 rounded-lg bg-muted/50">
+                              <p className="text-muted-foreground text-xs">Nuevos fans</p>
+                              <p className="text-lg font-bold text-green-500">+{socialData.facebook.newFans}</p>
+                            </div>
+                          </div>
+                          <div className="space-y-2">
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Impresiones</span>
+                              <span className="font-medium">{formatNumber(socialData.facebook.pageImpressions)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Vistas de página</span>
+                              <span className="font-medium">{formatNumber(socialData.facebook.pageViews)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Usuarios comprometidos</span>
+                              <span className="font-medium">{formatNumber(socialData.facebook.pageEngagedUsers)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Clics al sitio web</span>
+                              <span className="font-medium text-primary">{formatNumber(socialData.facebook.websiteClicks)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Vistas de video</span>
+                              <span className="font-medium">{formatNumber(socialData.facebook.videoViews)}</span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Promedio alcance/post</span>
+                              <span className="font-medium">{socialData.facebook.avgReachPerPost}</span>
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="content" className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {getContentTypeData().length > 0 && (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base">Tipos de contenido</CardTitle>
+                          <CardDescription>Distribución y engagement por formato</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="h-[250px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <PieChart>
+                                <Pie
+                                  data={getContentTypeData()}
+                                  cx="50%"
+                                  cy="50%"
+                                  innerRadius={60}
+                                  outerRadius={80}
+                                  paddingAngle={5}
+                                  dataKey="value"
+                                >
+                                  {getContentTypeData().map((_, index) => (
+                                    <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                                  ))}
+                                </Pie>
+                                <Tooltip />
+                                <Legend />
+                              </PieChart>
+                            </ResponsiveContainer>
+                          </div>
+                          <div className="mt-4 space-y-2">
+                            {getContentTypeData().map((item, i) => (
+                              <div key={item.name} className="flex items-center justify-between text-sm">
+                                <div className="flex items-center gap-2">
+                                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: CHART_COLORS[i] }} />
+                                  <span>{item.name}</span>
+                                </div>
+                                <span className="font-medium">{item.engagement} eng. prom.</span>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {socialData?.instagram?.bestPerformingPost && (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base flex items-center gap-2">
+                            <Sparkles className="h-4 w-4 text-yellow-500" />
+                            Mejor publicación
+                          </CardTitle>
+                          <CardDescription>Mayor engagement reciente</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-3">
+                            <p className="text-sm line-clamp-3">{socialData.instagram.bestPerformingPost.caption || "(Sin texto)"}</p>
+                            <div className="flex flex-wrap gap-2">
+                              <Badge variant="outline"><ThumbsUp className="h-3 w-3 mr-1" />{socialData.instagram.bestPerformingPost.likeCount}</Badge>
+                              <Badge variant="outline"><MessageCircle className="h-3 w-3 mr-1" />{socialData.instagram.bestPerformingPost.commentsCount}</Badge>
+                              {socialData.instagram.bestPerformingPost.saved && <Badge variant="outline"><Bookmark className="h-3 w-3 mr-1" />{socialData.instagram.bestPerformingPost.saved}</Badge>}
+                              {socialData.instagram.bestPerformingPost.shares && <Badge variant="outline"><Share2 className="h-3 w-3 mr-1" />{socialData.instagram.bestPerformingPost.shares}</Badge>}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {new Date(socialData.instagram.bestPerformingPost.timestamp).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" })}
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+
+                  {socialData?.instagram?.storyMetrics && (socialData.instagram.storyMetrics.totalImpressions > 0 || socialData.instagram.recentStories?.length > 0) && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <Instagram className="h-4 w-4 text-pink-500" />
+                          Instagram Stories
+                        </CardTitle>
+                        <CardDescription>Métricas de tus historias activas</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid gap-4 md:grid-cols-5 mb-4">
+                          <div className="text-center p-3 rounded-lg bg-muted/50">
+                            <p className="text-muted-foreground text-xs">Impresiones</p>
+                            <p className="text-lg font-bold">{formatNumber(socialData.instagram.storyMetrics.totalImpressions)}</p>
+                          </div>
+                          <div className="text-center p-3 rounded-lg bg-muted/50">
+                            <p className="text-muted-foreground text-xs">Alcance</p>
+                            <p className="text-lg font-bold">{formatNumber(socialData.instagram.storyMetrics.totalReach)}</p>
+                          </div>
+                          <div className="text-center p-3 rounded-lg bg-muted/50">
+                            <p className="text-muted-foreground text-xs">Respuestas</p>
+                            <p className="text-lg font-bold">{socialData.instagram.storyMetrics.totalReplies}</p>
+                          </div>
+                          <div className="text-center p-3 rounded-lg bg-muted/50">
+                            <p className="text-muted-foreground text-xs">Tasa salida</p>
+                            <p className="text-lg font-bold">{socialData.instagram.storyMetrics.avgExitRate}%</p>
+                          </div>
+                          <div className="text-center p-3 rounded-lg bg-green-50 dark:bg-green-950">
+                            <p className="text-muted-foreground text-xs">Completadas</p>
+                            <p className="text-lg font-bold text-green-600">{socialData.instagram.storyMetrics.avgCompletionRate}%</p>
+                          </div>
                         </div>
-                      ))}
+                        {socialData.instagram.recentStories?.length > 0 && (
+                          <div className="space-y-2">
+                            <p className="text-sm font-medium">Stories activas ({socialData.instagram.recentStories.length})</p>
+                            <div className="flex gap-2 overflow-x-auto pb-2">
+                              {socialData.instagram.recentStories.map((story) => (
+                                <div key={story.id} className="flex-shrink-0 text-center p-2 rounded-lg border bg-card min-w-[100px]">
+                                  <p className="text-xs font-medium">{formatNumber(story.impressions)}</p>
+                                  <p className="text-[10px] text-muted-foreground">impresiones</p>
+                                  <p className="text-xs font-medium mt-1">{story.replies}</p>
+                                  <p className="text-[10px] text-muted-foreground">respuestas</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Publicaciones recientes</CardTitle>
+                      <CardDescription>Rendimiento de tus últimos posts</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <ScrollArea className="h-[400px]">
+                        <div className="space-y-4">
+                          {socialData?.instagram?.recentPosts?.map((post) => (
+                            <div key={post.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
+                              <Instagram className="h-5 w-5 text-pink-500 mt-1 flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm line-clamp-2">{post.caption || "(Sin texto)"}</p>
+                                <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-muted-foreground">
+                                  <span className="flex items-center gap-1"><ThumbsUp className="h-3 w-3" />{post.likeCount}</span>
+                                  <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{post.commentsCount}</span>
+                                  {post.reach ? <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{formatNumber(post.reach)}</span> : null}
+                                  {post.saved ? <span className="flex items-center gap-1"><Bookmark className="h-3 w-3" />{post.saved}</span> : null}
+                                  <span>{new Date(post.timestamp).toLocaleDateString("es")}</span>
+                                </div>
+                              </div>
+                              <Badge variant="secondary" className="flex-shrink-0 text-xs">
+                                {post.mediaType === "IMAGE" && <ImageIcon className="h-3 w-3 mr-1" />}
+                                {post.mediaType === "VIDEO" && <Video className="h-3 w-3 mr-1" />}
+                                {post.mediaType === "CAROUSEL_ALBUM" && <Layers className="h-3 w-3 mr-1" />}
+                                {post.mediaType === "REEL" && <Play className="h-3 w-3 mr-1" />}
+                                {post.mediaType}
+                              </Badge>
+                            </div>
+                          ))}
+                          {socialData?.facebook?.recentPosts?.map((post) => (
+                            <div key={post.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
+                              <Facebook className="h-5 w-5 text-blue-500 mt-1 flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm line-clamp-2">{post.message || "(Sin texto)"}</p>
+                                <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-muted-foreground">
+                                  <span className="flex items-center gap-1"><ThumbsUp className="h-3 w-3" />{post.likes}</span>
+                                  <span className="flex items-center gap-1"><MessageCircle className="h-3 w-3" />{post.comments}</span>
+                                  <span className="flex items-center gap-1"><Share2 className="h-3 w-3" />{post.shares}</span>
+                                  {post.reach ? <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{formatNumber(post.reach)}</span> : null}
+                                  <span>{new Date(post.createdTime).toLocaleDateString("es")}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </ScrollArea>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                <TabsContent value="audience" className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {socialData?.instagram?.audienceDemographics && Object.keys(socialData.instagram.audienceDemographics.ageGender).length > 0 && (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base">Demografía Instagram</CardTitle>
+                          <CardDescription>Distribución por edad y género</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-3">
+                            {Object.entries(socialData.instagram.audienceDemographics.ageGender)
+                              .sort((a, b) => b[1] - a[1])
+                              .slice(0, 8)
+                              .map(([key, value]) => (
+                                <div key={key} className="space-y-1">
+                                  <div className="flex justify-between text-sm">
+                                    <span>{key.replace("_", " ")}</span>
+                                    <span className="font-medium">{value}</span>
+                                  </div>
+                                  <Progress value={(value / Math.max(...Object.values(socialData.instagram!.audienceDemographics!.ageGender))) * 100} className="h-2" />
+                                </div>
+                              ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {socialData?.facebook?.topCities && socialData.facebook.topCities.length > 0 && (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base flex items-center gap-2">
+                            <MapPin className="h-4 w-4" />
+                            Principales ciudades
+                          </CardTitle>
+                          <CardDescription>Distribución geográfica de fans</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-3">
+                            {socialData.facebook.topCities.slice(0, 8).map((city, i) => (
+                              <div key={city.city} className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-medium text-muted-foreground w-5">{i + 1}.</span>
+                                  <span className="text-sm">{city.city}</span>
+                                </div>
+                                <Badge variant="secondary">{formatNumber(city.fans)}</Badge>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {socialData?.facebook?.topCountries && socialData.facebook.topCountries.length > 0 && (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base flex items-center gap-2">
+                            <Globe className="h-4 w-4" />
+                            Principales países
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-3">
+                            {socialData.facebook.topCountries.slice(0, 5).map((country) => (
+                              <div key={country.country} className="space-y-1">
+                                <div className="flex justify-between text-sm">
+                                  <span>{country.country}</span>
+                                  <span className="font-medium">{formatNumber(country.fans)}</span>
+                                </div>
+                                <Progress value={(country.fans / socialData.facebook!.topCountries[0].fans) * 100} className="h-2" />
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    {socialData?.instagram?.audienceDemographics && Object.keys(socialData.instagram.audienceDemographics.cities).length > 0 && (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle className="text-base flex items-center gap-2">
+                            <MapPin className="h-4 w-4" />
+                            Ciudades Instagram
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="space-y-3">
+                            {Object.entries(socialData.instagram.audienceDemographics.cities)
+                              .sort((a, b) => b[1] - a[1])
+                              .slice(0, 6)
+                              .map(([city, value], i) => (
+                                <div key={city} className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-sm font-medium text-muted-foreground w-5">{i + 1}.</span>
+                                    <span className="text-sm">{city}</span>
+                                  </div>
+                                  <Badge variant="secondary">{value}</Badge>
+                                </div>
+                              ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="timing" className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <Clock className="h-4 w-4" />
+                          Engagement por hora
+                        </CardTitle>
+                        <CardDescription>Mejores horas para publicar</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="h-[300px]">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={getHourlyChartData()}>
+                              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                              <XAxis dataKey="hour" className="text-xs" interval={3} />
+                              <YAxis className="text-xs" />
+                              <Tooltip />
+                              <Bar dataKey="instagram" name="Instagram" fill="#ec4899" radius={[4, 4, 0, 0]} />
+                              <Bar dataKey="facebook" name="Facebook" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <Calendar className="h-4 w-4" />
+                          Engagement por día
+                        </CardTitle>
+                        <CardDescription>Mejores días para publicar</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="h-[300px]">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={getDayOfWeekChartData()}>
+                              <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                              <XAxis dataKey="day" className="text-xs" />
+                              <YAxis className="text-xs" />
+                              <Tooltip />
+                              <Bar dataKey="instagram" name="Instagram" fill="#ec4899" radius={[4, 4, 0, 0]} />
+                              <Bar dataKey="facebook" name="Facebook" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-base">Análisis de horarios óptimos</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        {socialData?.instagram && Object.keys(socialData.instagram.hourlyEngagement).length > 0 && (
+                          <div className="space-y-2">
+                            <h4 className="font-medium flex items-center gap-2"><Instagram className="h-4 w-4 text-pink-500" />Instagram</h4>
+                            <p className="text-sm text-muted-foreground">
+                              Mejores horas: {
+                                Object.entries(socialData.instagram.hourlyEngagement)
+                                  .sort((a, b) => b[1] - a[1])
+                                  .slice(0, 3)
+                                  .map(([h]) => `${h}:00`)
+                                  .join(", ")
+                              }
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              Mejores días: {
+                                Object.entries(socialData.instagram.dayOfWeekEngagement)
+                                  .sort((a, b) => b[1] - a[1])
+                                  .slice(0, 2)
+                                  .map(([d]) => d.charAt(0).toUpperCase() + d.slice(1))
+                                  .join(", ")
+                              }
+                            </p>
+                          </div>
+                        )}
+                        {socialData?.facebook && Object.keys(socialData.facebook.hourlyEngagement).length > 0 && (
+                          <div className="space-y-2">
+                            <h4 className="font-medium flex items-center gap-2"><Facebook className="h-4 w-4 text-blue-500" />Facebook</h4>
+                            <p className="text-sm text-muted-foreground">
+                              Mejores horas: {
+                                Object.entries(socialData.facebook.hourlyEngagement)
+                                  .sort((a, b) => b[1] - a[1])
+                                  .slice(0, 3)
+                                  .map(([h]) => `${h}:00`)
+                                  .join(", ")
+                              }
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              Mejores días: {
+                                Object.entries(socialData.facebook.dayOfWeekEngagement)
+                                  .sort((a, b) => b[1] - a[1])
+                                  .slice(0, 2)
+                                  .map(([d]) => d.charAt(0).toUpperCase() + d.slice(1))
+                                  .join(", ")
+                              }
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+
+                <TabsContent value="actions" className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <Card className="border-primary/30">
+                      <CardHeader className="flex flex-row items-center justify-between pb-2">
+                        <CardTitle className="text-sm font-medium">Clics al sitio web</CardTitle>
+                        <Globe className="h-4 w-4 text-primary" />
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-3xl font-bold text-primary">{formatNumber(totalWebsiteClicks)}</div>
+                        <div className="flex gap-2 mt-1 text-xs text-muted-foreground">
+                          {socialData?.instagram && <span>IG: {socialData.instagram.websiteClicks}</span>}
+                          {socialData?.facebook && <span>FB: {socialData.facebook.websiteClicks}</span>}
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    {socialData?.instagram && (
+                      <>
+                        <Card>
+                          <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium">Contactos por email</CardTitle>
+                            <Mail className="h-4 w-4 text-muted-foreground" />
+                          </CardHeader>
+                          <CardContent>
+                            <div className="text-3xl font-bold">{socialData.instagram.emailContacts}</div>
+                          </CardContent>
+                        </Card>
+
+                        <Card>
+                          <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium">Clics a teléfono</CardTitle>
+                            <Phone className="h-4 w-4 text-muted-foreground" />
+                          </CardHeader>
+                          <CardContent>
+                            <div className="text-3xl font-bold">{socialData.instagram.phoneCallClicks}</div>
+                          </CardContent>
+                        </Card>
+
+                        <Card>
+                          <CardHeader className="flex flex-row items-center justify-between pb-2">
+                            <CardTitle className="text-sm font-medium">Cómo llegar</CardTitle>
+                            <Navigation className="h-4 w-4 text-muted-foreground" />
+                          </CardHeader>
+                          <CardContent>
+                            <div className="text-3xl font-bold">{socialData.instagram.getDirectionsClicks}</div>
+                          </CardContent>
+                        </Card>
+                      </>
+                    )}
+                  </div>
+
+                  {socialData?.facebook && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-base">Acciones de Facebook</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid gap-4 md:grid-cols-4">
+                          <div className="text-center p-4 rounded-lg bg-muted/50">
+                            <Phone className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-2xl font-bold">{socialData.facebook.phoneClicks}</p>
+                            <p className="text-xs text-muted-foreground">Clics a teléfono</p>
+                          </div>
+                          <div className="text-center p-4 rounded-lg bg-muted/50">
+                            <Navigation className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-2xl font-bold">{socialData.facebook.directionsClicks}</p>
+                            <p className="text-xs text-muted-foreground">Cómo llegar</p>
+                          </div>
+                          <div className="text-center p-4 rounded-lg bg-muted/50">
+                            <Target className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-2xl font-bold">{socialData.facebook.ctaClicks}</p>
+                            <p className="text-xs text-muted-foreground">Clics CTA</p>
+                          </div>
+                          <div className="text-center p-4 rounded-lg bg-muted/50">
+                            <Play className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-2xl font-bold">{formatNumber(socialData.facebook.videoViews)}</p>
+                            <p className="text-xs text-muted-foreground">Vistas de video</p>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
+                </TabsContent>
+              </Tabs>
+
+              {recommendations.length > 0 && (
+                <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-transparent">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Sparkles className="h-5 w-5 text-primary" />
+                      Recomendaciones de experto
+                    </CardTitle>
+                    <CardDescription>Sugerencias personalizadas basadas en tus datos</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                      {recommendations.map((rec, i) => {
+                        const Icon = rec.icon
+                        return (
+                          <div key={i} className="p-4 rounded-lg border bg-card">
+                            <div className="flex items-start gap-3">
+                              <div className={cn(
+                                "flex h-8 w-8 items-center justify-center rounded-lg flex-shrink-0",
+                                rec.priority === "alta" ? "bg-red-100 text-red-600" :
+                                rec.priority === "media" ? "bg-amber-100 text-amber-600" :
+                                "bg-blue-100 text-blue-600"
+                              )}>
+                                <Icon className="h-4 w-4" />
+                              </div>
+                              <div className="flex-1">
+                                <div className="flex items-center gap-2">
+                                  <h4 className="font-medium text-sm">{rec.title}</h4>
+                                  <Badge variant={rec.priority === "alta" ? "destructive" : rec.priority === "media" ? "default" : "secondary"} className="text-[10px] px-1.5">
+                                    {rec.priority}
+                                  </Badge>
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{rec.description}</p>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })}
                     </div>
                   </CardContent>
                 </Card>
               )}
-
-              {/* AI Insight */}
-              <Card className="border-primary/20 bg-primary/5">
-                <CardHeader>
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-                      <TrendingUp className="h-4 w-4 text-primary-foreground" />
-                    </div>
-                    <div className="flex-1">
-                      <CardTitle className="text-base">Hallazgo importante</CardTitle>
-                      <p className="mt-2 text-sm leading-relaxed text-foreground/90">
-                        {hasConnectedAccounts && socialData?.instagram
-                          ? `Tu cuenta de Instagram tiene ${socialData.instagram.followers.toLocaleString()} seguidores con una tasa de engagement del ${socialData.instagram.engagementRate}%. ${socialData.instagram.engagementRate > 3 ? "¡Excelente engagement!" : "Considera publicar contenido más interactivo para mejorar."}`
-                          : data.businessProfile.objective === "mensajes"
-                            ? "Los posts promocionales están generando más mensajes. Recomendamos aumentar este tipo de contenido esta semana para maximizar el engagement."
-                            : data.businessProfile.objective === "visitas"
-                              ? "Los posts con fotos del negocio están aumentando las visitas al perfil. Considera compartir más contenido visual de tu ubicación."
-                              : "Las promociones con descuentos limitados están convirtiendo mejor. Recomendamos agregar urgencia en los próximos posts."}
-                      </p>
-                    </div>
-                  </div>
-                </CardHeader>
-              </Card>
             </>
           )}
         </div>
