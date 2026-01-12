@@ -130,16 +130,11 @@ export async function generateAndStoreImage(
       },
     });
 
-    const publicUrl = `/objects/${storagePath}`;
-    
-    const [signedUrl] = await file.getSignedUrl({
-      action: "read",
-      expires: Date.now() + 24 * 60 * 60 * 1000,
-    });
+    const publicUrl = `/objects/uploads/${userId}/${filename}`;
 
     return {
       url: publicUrl,
-      previewUrl: signedUrl,
+      previewUrl: publicUrl,
       storedPath: storagePath,
       revisedPrompt: imageData.revised_prompt,
     };
