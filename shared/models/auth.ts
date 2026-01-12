@@ -138,3 +138,51 @@ export const userMedia = pgTable("user_media", {
 
 export type UserMedia = typeof userMedia.$inferSelect;
 export type InsertUserMedia = typeof userMedia.$inferInsert;
+
+// Historical metrics for Instagram
+export const instagramMetricsHistory = pgTable("instagram_metrics_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  recordedAt: timestamp("recorded_at").notNull().defaultNow(),
+  followers: integer("followers").default(0),
+  followersChange: integer("followers_change").default(0),
+  reach: integer("reach").default(0),
+  impressions: integer("impressions").default(0),
+  profileViews: integer("profile_views").default(0),
+  websiteClicks: integer("website_clicks").default(0),
+  engagementRate: integer("engagement_rate").default(0),
+  totalLikes: integer("total_likes").default(0),
+  totalComments: integer("total_comments").default(0),
+  totalShares: integer("total_shares").default(0),
+  totalSaved: integer("total_saved").default(0),
+  storyImpressions: integer("story_impressions").default(0),
+  storyReach: integer("story_reach").default(0),
+  storyReplies: integer("story_replies").default(0),
+}, (table) => [
+  index("idx_ig_metrics_user_date").on(table.userId, table.recordedAt)
+]);
+
+export type InstagramMetricsHistory = typeof instagramMetricsHistory.$inferSelect;
+export type InsertInstagramMetricsHistory = typeof instagramMetricsHistory.$inferInsert;
+
+// Historical metrics for Facebook
+export const facebookMetricsHistory = pgTable("facebook_metrics_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  recordedAt: timestamp("recorded_at").notNull().defaultNow(),
+  pageFollowers: integer("page_followers").default(0),
+  pageLikes: integer("page_likes").default(0),
+  pageImpressions: integer("page_impressions").default(0),
+  postEngagements: integer("post_engagements").default(0),
+  websiteClicks: integer("website_clicks").default(0),
+  netFansGrowth: integer("net_fans_growth").default(0),
+  videoViews: integer("video_views").default(0),
+  phoneClicks: integer("phone_clicks").default(0),
+  directionsClicks: integer("directions_clicks").default(0),
+  ctaClicks: integer("cta_clicks").default(0),
+}, (table) => [
+  index("idx_fb_metrics_user_date").on(table.userId, table.recordedAt)
+]);
+
+export type FacebookMetricsHistory = typeof facebookMetricsHistory.$inferSelect;
+export type InsertFacebookMetricsHistory = typeof facebookMetricsHistory.$inferInsert;

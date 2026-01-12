@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSocialInsights } from "@/hooks/use-social-insights"
 import { useAIAnalysis } from "@/hooks/use-ai-analysis"
+import { useMetricsHistory } from "@/hooks/use-metrics-history"
 import Link from "next/link"
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts"
 
@@ -33,6 +34,7 @@ export default function DashboardPage() {
   } = useSocialInsights()
 
   const { analysis: aiAnalysis, isAnalyzing, analyzeInsights, error: aiError } = useAIAnalysis()
+  const { history, isLoading: historyLoading, saveSnapshot, isSaving } = useMetricsHistory(30)
 
   const handleAIAnalysis = async () => {
     if (!socialData) return
@@ -384,12 +386,13 @@ export default function DashboardPage() {
               </div>
 
               <Tabs defaultValue="overview" className="space-y-4">
-                <TabsList className="grid w-full grid-cols-5 lg:w-auto lg:inline-grid">
+                <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 lg:w-auto lg:inline-grid">
                   <TabsTrigger value="overview">Resumen</TabsTrigger>
                   <TabsTrigger value="content">Contenido</TabsTrigger>
                   <TabsTrigger value="audience">Audiencia</TabsTrigger>
                   <TabsTrigger value="timing">Horarios</TabsTrigger>
                   <TabsTrigger value="actions">Acciones</TabsTrigger>
+                  <TabsTrigger value="history">Histórico</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview" className="space-y-4">
@@ -996,6 +999,219 @@ export default function DashboardPage() {
                       </CardContent>
                     </Card>
                   )}
+                </TabsContent>
+
+                <TabsContent value="history" className="space-y-4">
+                  <Card>
+                    <CardHeader>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <CardTitle>Histórico de métricas</CardTitle>
+                          <CardDescription>Evolución de tus métricas en los últimos 30 días</CardDescription>
+                        </div>
+                        <Button 
+                          onClick={() => saveSnapshot()} 
+                          disabled={isSaving || !hasConnectedAccounts}
+                          size="sm"
+                          variant="outline"
+                        >
+                          {isSaving ? (
+                            <>
+                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              Guardando...
+                            </>
+                          ) : (
+                            <>
+                              <BarChart3 className="h-4 w-4 mr-2" />
+                              Guardar snapshot
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      {historyLoading ? (
+                        <div className="flex items-center justify-center py-12">
+                          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                        </div>
+                      ) : history && (history.instagram.length > 0 || history.facebook.length > 0) ? (
+                        <div className="space-y-6">
+                          {/* Trends Summary */}
+                          <div className="grid gap-4 sm:grid-cols-4">
+                            <div className="p-4 rounded-lg border bg-card">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Users className="h-4 w-4 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">Seguidores</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {history.trends.followersGrowth >= 0 ? (
+                                  <TrendingUp className="h-4 w-4 text-green-500" />
+                                ) : (
+                                  <TrendingDown className="h-4 w-4 text-red-500" />
+                                )}
+                                <span className={cn(
+                                  "text-lg font-bold",
+                                  history.trends.followersGrowth >= 0 ? "text-green-500" : "text-red-500"
+                                )}>
+                                  {history.trends.followersGrowth >= 0 ? "+" : ""}{history.trends.followersGrowth}%
+                                </span>
+                              </div>
+                            </div>
+                            <div className="p-4 rounded-lg border bg-card">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Eye className="h-4 w-4 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">Alcance</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {history.trends.reachGrowth >= 0 ? (
+                                  <TrendingUp className="h-4 w-4 text-green-500" />
+                                ) : (
+                                  <TrendingDown className="h-4 w-4 text-red-500" />
+                                )}
+                                <span className={cn(
+                                  "text-lg font-bold",
+                                  history.trends.reachGrowth >= 0 ? "text-green-500" : "text-red-500"
+                                )}>
+                                  {history.trends.reachGrowth >= 0 ? "+" : ""}{history.trends.reachGrowth}%
+                                </span>
+                              </div>
+                            </div>
+                            <div className="p-4 rounded-lg border bg-card">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Heart className="h-4 w-4 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground">Engagement</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {history.trends.engagementGrowth >= 0 ? (
+                                  <TrendingUp className="h-4 w-4 text-green-500" />
+                                ) : (
+                                  <TrendingDown className="h-4 w-4 text-red-500" />
+                                )}
+                                <span className={cn(
+                                  "text-lg font-bold",
+                                  history.trends.engagementGrowth >= 0 ? "text-green-500" : "text-red-500"
+                                )}>
+                                  {history.trends.engagementGrowth >= 0 ? "+" : ""}{history.trends.engagementGrowth}%
+                                </span>
+                              </div>
+                            </div>
+                            <div className="p-4 rounded-lg border bg-card border-primary/30">
+                              <div className="flex items-center gap-2 mb-2">
+                                <Globe className="h-4 w-4 text-primary" />
+                                <span className="text-xs text-muted-foreground">Clics web</span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {history.trends.websiteClicksGrowth >= 0 ? (
+                                  <TrendingUp className="h-4 w-4 text-green-500" />
+                                ) : (
+                                  <TrendingDown className="h-4 w-4 text-red-500" />
+                                )}
+                                <span className={cn(
+                                  "text-lg font-bold",
+                                  history.trends.websiteClicksGrowth >= 0 ? "text-green-500" : "text-red-500"
+                                )}>
+                                  {history.trends.websiteClicksGrowth >= 0 ? "+" : ""}{history.trends.websiteClicksGrowth}%
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Instagram History Chart */}
+                          {history.instagram.length > 0 && (
+                            <div>
+                              <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                                <Instagram className="h-4 w-4 text-pink-500" />
+                                Evolución Instagram
+                              </h4>
+                              <div className="h-[250px]">
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <AreaChart data={history.instagram}>
+                                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                                    <XAxis dataKey="date" className="text-xs" tickFormatter={(v) => v.slice(5)} />
+                                    <YAxis className="text-xs" />
+                                    <Tooltip />
+                                    <Area type="monotone" dataKey="followers" name="Seguidores" stroke="#ec4899" fill="#ec4899" fillOpacity={0.2} />
+                                    <Area type="monotone" dataKey="reach" name="Alcance" stroke="#8b5cf6" fill="#8b5cf6" fillOpacity={0.2} />
+                                  </AreaChart>
+                                </ResponsiveContainer>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Facebook History Chart */}
+                          {history.facebook.length > 0 && (
+                            <div>
+                              <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                                <Facebook className="h-4 w-4 text-blue-500" />
+                                Evolución Facebook
+                              </h4>
+                              <div className="h-[250px]">
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <AreaChart data={history.facebook}>
+                                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                                    <XAxis dataKey="date" className="text-xs" tickFormatter={(v) => v.slice(5)} />
+                                    <YAxis className="text-xs" />
+                                    <Tooltip />
+                                    <Area type="monotone" dataKey="pageFollowers" name="Seguidores" stroke="#3b82f6" fill="#3b82f6" fillOpacity={0.2} />
+                                    <Area type="monotone" dataKey="pageImpressions" name="Impresiones" stroke="#06b6d4" fill="#06b6d4" fillOpacity={0.2} />
+                                  </AreaChart>
+                                </ResponsiveContainer>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Website Clicks History */}
+                          {(history.instagram.length > 0 || history.facebook.length > 0) && (
+                            <div>
+                              <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                                <Globe className="h-4 w-4 text-primary" />
+                                Clics al sitio web
+                              </h4>
+                              <div className="h-[200px]">
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <BarChart data={(() => {
+                                    const dateMap = new Map<string, { date: string; instagram: number; facebook: number }>();
+                                    history.instagram.forEach(ig => {
+                                      dateMap.set(ig.date, { date: ig.date, instagram: ig.websiteClicks, facebook: 0 });
+                                    });
+                                    history.facebook.forEach(fb => {
+                                      const existing = dateMap.get(fb.date);
+                                      if (existing) {
+                                        existing.facebook = fb.websiteClicks;
+                                      } else {
+                                        dateMap.set(fb.date, { date: fb.date, instagram: 0, facebook: fb.websiteClicks });
+                                      }
+                                    });
+                                    return Array.from(dateMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+                                  })()}>
+                                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                                    <XAxis dataKey="date" className="text-xs" tickFormatter={(v) => v.slice(5)} />
+                                    <YAxis className="text-xs" />
+                                    <Tooltip />
+                                    <Bar dataKey="instagram" name="Instagram" fill="#ec4899" />
+                                    <Bar dataKey="facebook" name="Facebook" fill="#3b82f6" />
+                                  </BarChart>
+                                </ResponsiveContainer>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-center py-12">
+                          <BarChart3 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                          <h4 className="font-medium mb-2">Sin datos históricos</h4>
+                          <p className="text-sm text-muted-foreground mb-4">
+                            Guarda snapshots periódicos para ver la evolución de tus métricas
+                          </p>
+                          {hasConnectedAccounts && (
+                            <Button onClick={() => saveSnapshot()} disabled={isSaving}>
+                              {isSaving ? "Guardando..." : "Guardar primer snapshot"}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
                 </TabsContent>
               </Tabs>
 

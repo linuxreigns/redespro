@@ -12,6 +12,7 @@ import { getAllSocialInsights } from "./meta/insightsService";
 import { createPost, getUserPosts, updatePost, deletePost, publishScheduledPost, processPendingPosts } from "./meta/publishService";
 import { generateContent } from "./ai/contentGenerator";
 import { analyzeInsights } from "./ai/insightAnalyzer";
+import { saveCurrentMetrics, getHistoricalMetrics, getLatestMetricsDate } from "./metrics/historyService";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS, userMedia } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
@@ -171,6 +172,54 @@ async function main() {
     } catch (error) {
       console.error("Error fetching social insights:", error);
       res.status(500).json({ error: "Error al obtener métricas" });
+    }
+  });
+
+  server.get("/api/social/history", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "No autenticado" });
+      }
+
+      const days = parseInt(req.query.days as string) || 30;
+      const history = await getHistoricalMetrics(userId, Math.min(days, 90));
+      res.json(history);
+    } catch (error) {
+      console.error("Error fetching historical metrics:", error);
+      res.status(500).json({ error: "Error al obtener histórico" });
+    }
+  });
+
+  server.post("/api/social/snapshot", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "No autenticado" });
+      }
+
+      const lastDate = await getLatestMetricsDate(userId);
+      const now = new Date();
+      
+      if (lastDate) {
+        const hoursSinceLastSnapshot = (now.getTime() - lastDate.getTime()) / (1000 * 60 * 60);
+        if (hoursSinceLastSnapshot < 12) {
+          return res.json({ 
+            saved: false, 
+            message: "Ya existe un registro reciente. Espera al menos 12 horas entre capturas." 
+          });
+        }
+      }
+
+      const result = await saveCurrentMetrics(userId);
+      res.json({ 
+        saved: true, 
+        instagram: result.instagram, 
+        facebook: result.facebook 
+      });
+    } catch (error) {
+      console.error("Error saving metrics snapshot:", error);
+      res.status(500).json({ error: "Error al guardar métricas" });
     }
   });
 
