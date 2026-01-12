@@ -12,7 +12,7 @@ import { getAllSocialInsights } from "./meta/insightsService";
 import { createPost, getUserPosts, updatePost, deletePost, publishScheduledPost, processPendingPosts } from "./meta/publishService";
 import { generateContent } from "./ai/contentGenerator";
 import { db } from "./db";
-import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS } from "../shared/models/auth";
+import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS, userMedia } from "../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
 
 // Allowed MIME types for uploads
@@ -411,6 +411,68 @@ async function main() {
     } catch (error) {
       console.error("Error publishing post:", error);
       res.status(500).json({ error: "Error al publicar" });
+    }
+  });
+
+  server.get("/api/media", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const media = await db.select()
+        .from(userMedia)
+        .where(eq(userMedia.userId, userId))
+        .orderBy(desc(userMedia.createdAt));
+
+      res.json({ media });
+    } catch (error) {
+      console.error("Error fetching media:", error);
+      res.status(500).json({ error: "Error al obtener medios" });
+    }
+  });
+
+  server.post("/api/media", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const { url, name, type, size } = req.body;
+      if (!url || !name || !type) {
+        return res.status(400).json({ error: "Faltan campos requeridos" });
+      }
+
+      const [media] = await db.insert(userMedia)
+        .values({ userId, url, name, type, size })
+        .returning();
+
+      res.json({ media });
+    } catch (error) {
+      console.error("Error saving media:", error);
+      res.status(500).json({ error: "Error al guardar medio" });
+    }
+  });
+
+  server.delete("/api/media/:id", verifyCsrfToken, isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const mediaId = req.params.id;
+      
+      const existing = await db.select()
+        .from(userMedia)
+        .where(eq(userMedia.id, mediaId))
+        .limit(1);
+      
+      if (existing.length === 0 || existing[0].userId !== userId) {
+        return res.status(404).json({ error: "Medio no encontrado" });
+      }
+
+      await db.delete(userMedia).where(eq(userMedia.id, mediaId));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting media:", error);
+      res.status(500).json({ error: "Error al eliminar medio" });
     }
   });
 

@@ -24,10 +24,15 @@ interface UploadedMedia {
 interface CreatePostDialogProps {
   trigger?: React.ReactNode
   onSuccess?: () => void
+  initialMedia?: { url: string; name: string; type: string }
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) {
-  const [open, setOpen] = useState(false)
+export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: controlledOpen, onOpenChange }: CreatePostDialogProps) {
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen
+  const setOpen = onOpenChange || setInternalOpen
   const [platform, setPlatform] = useState<"instagram" | "facebook" | "both">("both")
   const [content, setContent] = useState("")
   const [scheduledAt, setScheduledAt] = useState("")
@@ -70,6 +75,16 @@ export function CreatePostDialog({ trigger, onSuccess }: CreatePostDialogProps) 
       setContent(aiContent)
     }
   }, [aiContent])
+
+  useEffect(() => {
+    if (open && initialMedia) {
+      setMedia([{
+        url: initialMedia.url,
+        name: initialMedia.name,
+        preview: initialMedia.url
+      }])
+    }
+  }, [open, initialMedia])
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files

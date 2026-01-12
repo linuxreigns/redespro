@@ -124,3 +124,17 @@ export const scheduledPosts = pgTable("scheduled_posts", {
 
 export type ScheduledPost = typeof scheduledPosts.$inferSelect;
 export type InsertScheduledPost = typeof scheduledPosts.$inferInsert;
+
+// User media library table
+export const userMedia = pgTable("user_media", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  url: varchar("url", { length: 500 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  type: varchar("type", { length: 100 }).notNull(),
+  size: integer("size"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type UserMedia = typeof userMedia.$inferSelect;
+export type InsertUserMedia = typeof userMedia.$inferInsert;

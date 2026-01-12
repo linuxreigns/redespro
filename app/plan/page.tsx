@@ -5,8 +5,8 @@ import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { FileText, Target, CheckCircle2, Settings } from "lucide-react"
-import { useState } from "react"
+import { FileText, Target, CheckCircle2, Settings, Loader2 } from "lucide-react"
+import { useState, useEffect } from "react"
 import {
   Dialog,
   DialogContent,
@@ -21,10 +21,32 @@ import { useOnboarding } from "@/lib/onboarding-context"
 import { AIContentGenerator } from "@/components/ai-content-generator"
 import { FileUpload } from "@/components/file-upload"
 import { MediaGallery } from "@/components/media-gallery"
+import { CreatePostDialog } from "@/components/create-post-dialog"
+import { useMedia } from "@/hooks/use-media"
 
 export default function PlanPage() {
   const [showEditModal, setShowEditModal] = useState(false)
-  const [uploadedFiles, setUploadedFiles] = useState<{ url: string; name: string; type: string }[]>([])
+  const [showCreatePost, setShowCreatePost] = useState(false)
+  const [selectedMedia, setSelectedMedia] = useState<{ url: string; name: string; type: string } | null>(null)
+  const { media, loading: mediaLoading, addMedia, removeMedia } = useMedia()
+
+  const handleFilesUploaded = async (files: { url: string; name: string; type: string }[]) => {
+    for (const file of files) {
+      await addMedia(file)
+    }
+  }
+
+  const handleRemoveMedia = async (index: number) => {
+    const mediaItem = media[index]
+    if (mediaItem?.id) {
+      await removeMedia(mediaItem.id)
+    }
+  }
+
+  const handleCreatePost = (file: { url: string; name: string; type: string }) => {
+    setSelectedMedia(file)
+    setShowCreatePost(true)
+  }
   const { data, updateBrandRules } = useOnboarding()
   const [tone, setTone] = useState(data.brandRules.tone)
   const [ctaPreference, setCtaPreference] = useState(data.brandRules.ctaPreference)
@@ -88,16 +110,25 @@ export default function PlanPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <FileUpload 
-              onFilesSelected={setUploadedFiles}
+              onFilesSelected={handleFilesUploaded}
               maxFiles={10}
               acceptedTypes={["image/*", "video/*"]}
             />
-            {uploadedFiles.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Materiales subidos ({uploadedFiles.length})</p>
-                <MediaGallery files={uploadedFiles} />
+            {mediaLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
-            )}
+            ) : media.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Materiales subidos ({media.length})</p>
+                <MediaGallery 
+                  files={media} 
+                  onCreatePost={handleCreatePost}
+                  editable
+                  onRemove={handleRemoveMedia}
+                />
+              </div>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -242,6 +273,19 @@ export default function PlanPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CreatePostDialog
+        open={showCreatePost}
+        onOpenChange={(open) => {
+          setShowCreatePost(open)
+          if (!open) setSelectedMedia(null)
+        }}
+        initialMedia={selectedMedia || undefined}
+        onSuccess={() => {
+          setShowCreatePost(false)
+          setSelectedMedia(null)
+        }}
+      />
       </AppLayout>
     </AuthGuard>
   )
