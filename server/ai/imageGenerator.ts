@@ -1,0 +1,166 @@
+import OpenAI from "openai";
+import { Storage } from "@google-cloud/storage";
+
+interface ImageGenerationRequest {
+  businessType: string;
+  businessDescription: string;
+  postContent?: string;
+  style?: "professional" | "casual" | "artistic" | "minimalist";
+  size?: "1024x1024" | "1024x1792" | "1792x1024";
+}
+
+interface GeneratedImage {
+  url: string;
+  storedPath?: string;
+  revisedPrompt?: string;
+}
+
+function getOpenAIClient(): OpenAI {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      "OPENAI_API_KEY environment variable is not set. Please configure your OpenAI API key in the Replit secrets."
+    );
+  }
+  return new OpenAI({ apiKey });
+}
+
+function buildImagePrompt(request: ImageGenerationRequest): string {
+  const { businessType, businessDescription, postContent, style = "professional" } = request;
+
+  const styleDescriptions: Record<string, string> = {
+    professional: "clean, modern, corporate photography style with excellent lighting",
+    casual: "warm, friendly, lifestyle photography with natural lighting",
+    artistic: "creative, artistic composition with unique visual elements",
+    minimalist: "simple, elegant, minimalist design with lots of white space",
+  };
+
+  const styleDesc = styleDescriptions[style];
+
+  let prompt = `Create a high-quality social media image for a ${businessType} business. `;
+  prompt += `The business is: ${businessDescription}. `;
+  
+  if (postContent) {
+    prompt += `The image should complement this post content: "${postContent.substring(0, 200)}". `;
+  }
+
+  prompt += `Style: ${styleDesc}. `;
+  prompt += "The image should be visually appealing for Instagram and Facebook, with vibrant colors and good composition. ";
+  prompt += "Do not include any text, logos, or watermarks in the image. ";
+  prompt += "The image should look authentic and not obviously AI-generated.";
+
+  return prompt;
+}
+
+export async function generateImage(
+  request: ImageGenerationRequest
+): Promise<GeneratedImage> {
+  const openai = getOpenAIClient();
+
+  const prompt = buildImagePrompt(request);
+  const size = request.size || "1024x1024";
+
+  const response = await openai.images.generate({
+    model: "dall-e-3",
+    prompt,
+    n: 1,
+    size,
+    quality: "standard",
+    style: "vivid",
+  });
+
+  const imageData = response.data?.[0];
+  if (!imageData || !imageData.url) {
+    throw new Error("No image URL in response");
+  }
+
+  return {
+    url: imageData.url,
+    revisedPrompt: imageData.revised_prompt,
+  };
+}
+
+export async function generateAndStoreImage(
+  request: ImageGenerationRequest,
+  userId: string
+): Promise<GeneratedImage> {
+  const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+  if (!bucketId) {
+    const result = await generateImage(request);
+    return result;
+  }
+
+  const openai = getOpenAIClient();
+  const prompt = buildImagePrompt(request);
+  const size = request.size || "1024x1024";
+
+  const response = await openai.images.generate({
+    model: "dall-e-3",
+    prompt,
+    n: 1,
+    size,
+    quality: "standard",
+    style: "vivid",
+    response_format: "b64_json",
+  });
+
+  const imageData = response.data?.[0];
+  if (!imageData || !imageData.b64_json) {
+    throw new Error("No base64 image data in response");
+  }
+
+  const buffer = Buffer.from(imageData.b64_json, "base64");
+  const timestamp = Date.now();
+  const filename = `ai-generated-${timestamp}.png`;
+  const storagePath = `${userId}/${filename}`;
+
+  try {
+    const storage = new Storage();
+    const bucket = storage.bucket(bucketId);
+    const file = bucket.file(storagePath);
+
+    await file.save(buffer, {
+      metadata: {
+        contentType: "image/png",
+        metadata: {
+          aiGenerated: "true",
+          prompt: prompt.substring(0, 500),
+        },
+      },
+    });
+
+    const publicUrl = `/objects/${storagePath}`;
+
+    return {
+      url: publicUrl,
+      storedPath: storagePath,
+      revisedPrompt: imageData.revised_prompt,
+    };
+  } catch (error) {
+    console.error("Error storing generated image:", error);
+    throw new Error("Failed to store generated image");
+  }
+}
+
+export async function generateMultipleImages(
+  request: ImageGenerationRequest,
+  count: number = 3,
+  userId?: string
+): Promise<GeneratedImage[]> {
+  const images: GeneratedImage[] = [];
+
+  for (let i = 0; i < count; i++) {
+    try {
+      const image = userId 
+        ? await generateAndStoreImage(request, userId)
+        : await generateImage(request);
+      images.push(image);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    } catch (error) {
+      console.error(`Error generating image ${i + 1}:`, error);
+      throw error;
+    }
+  }
+
+  return images;
+}

@@ -13,7 +13,7 @@ import { usePosts } from "@/hooks/use-posts"
 import { useAIContent } from "@/hooks/use-ai-content"
 import { getCsrfToken } from "@/hooks/use-csrf"
 import { useOnboarding } from "@/lib/onboarding-context"
-import { Plus, Instagram, Facebook, Send, Clock, Loader2, Upload, X, Sparkles } from "lucide-react"
+import { Plus, Instagram, Facebook, Send, Clock, Loader2, Upload, X, Sparkles, Wand2 } from "lucide-react"
 
 interface UploadedMedia {
   url: string
@@ -40,6 +40,7 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
   const [publishNow, setPublishNow] = useState(false)
   const [media, setMedia] = useState<UploadedMedia[]>([])
   const [uploading, setUploading] = useState(false)
+  const [generatingImage, setGeneratingImage] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { toast } = useToast()
@@ -67,6 +68,71 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
         description: "No pudimos generar el contenido. Intenta de nuevo.",
         variant: "destructive",
       })
+    }
+  }
+
+  const handleGenerateImage = async () => {
+    if (media.length >= MAX_MEDIA) {
+      toast({ title: "Límite alcanzado", description: `Máximo ${MAX_MEDIA} archivos`, variant: "destructive" })
+      return
+    }
+
+    if (!onboardingData?.businessProfile?.businessType || !onboardingData?.businessProfile?.businessDescription) {
+      toast({ 
+        title: "Información faltante", 
+        description: "Completa el onboarding con información de tu negocio para generar imágenes", 
+        variant: "destructive" 
+      })
+      return
+    }
+
+    setGeneratingImage(true)
+    try {
+      let csrfToken = getCsrfToken()
+      if (!csrfToken) {
+        const tokenResponse = await fetch("/api/csrf-token", { credentials: "include" })
+        if (tokenResponse.ok) {
+          const tokenData = await tokenResponse.json()
+          csrfToken = tokenData.csrfToken
+        }
+      }
+
+      const response = await fetch("/api/ai/generate-image", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrfToken && { "X-CSRF-Token": csrfToken }),
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          businessType: onboardingData.businessProfile.businessType,
+          businessDescription: onboardingData.businessProfile.businessDescription,
+          postContent: content || undefined,
+          style: "professional",
+        }),
+      })
+
+      if (!response.ok) {
+        const data = await response.json()
+        throw new Error(data.error || "Error al generar imagen")
+      }
+
+      const data = await response.json()
+      setMedia(prev => [...prev, {
+        url: data.image.url,
+        name: `ai-generated-${Date.now()}.png`,
+        preview: data.image.url,
+      }])
+
+      toast({ title: "Imagen generada", description: "La imagen fue creada con IA exitosamente" })
+    } catch (err: any) {
+      toast({
+        title: "Error",
+        description: err.message || "No pudimos generar la imagen. Intenta de nuevo.",
+        variant: "destructive",
+      })
+    } finally {
+      setGeneratingImage(false)
     }
   }
 
@@ -267,10 +333,27 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
           </div>
 
           <div className="space-y-2">
-            <Label>
-              Imagen {needsImage && <span className="text-destructive">*</span>}
-              <span className="text-muted-foreground text-xs ml-2">({media.length}/{MAX_MEDIA})</span>
-            </Label>
+            <div className="flex items-center justify-between">
+              <Label>
+                Imagen {needsImage && <span className="text-destructive">*</span>}
+                <span className="text-muted-foreground text-xs ml-2">({media.length}/{MAX_MEDIA})</span>
+              </Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleGenerateImage}
+                disabled={generatingImage || media.length >= MAX_MEDIA}
+                className="gap-1 text-xs"
+              >
+                {generatingImage ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3 w-3" />
+                )}
+                Generar imagen con IA
+              </Button>
+            </div>
             <div className="border-2 border-dashed rounded-lg p-4">
               {media.length > 0 ? (
                 <div className="grid grid-cols-4 gap-2">

@@ -106,6 +106,18 @@ app/
 - **API Endpoint**: POST `/api/ai/generate-content`
 - **Component**: `AIContentGenerator` with dialog UI for content generation
 
+### AI Image Generation
+- **DALL-E 3 Integration**: Generates images for social media posts
+- **Features**:
+  - Automatic image generation based on business type and description
+  - Context-aware generation using post content
+  - Style options (professional, casual, artistic, minimalist)
+  - Size options (1024x1024, 1024x1792, 1792x1024)
+  - Images stored in Replit Object Storage
+- **API Endpoint**: POST `/api/ai/generate-image`
+- **Component**: Integrated in `CreatePostDialog` with "Generar imagen con IA" button
+- **Files**: `server/ai/imageGenerator.ts`
+
 ### File Upload & Storage
 - **Backend**: Replit Object Storage (Google Cloud Storage)
 - **Frontend**: Custom FileUpload component with drag-and-drop

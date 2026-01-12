@@ -12,6 +12,7 @@ import { getAllSocialInsights } from "./meta/insightsService";
 import { createPost, getUserPosts, updatePost, deletePost, publishScheduledPost, processPendingPosts } from "./meta/publishService";
 import { generateContent } from "./ai/contentGenerator";
 import { analyzeInsights } from "./ai/insightAnalyzer";
+import { generateAndStoreImage } from "./ai/imageGenerator";
 import { saveCurrentMetrics, getHistoricalMetrics, getLatestMetricsDate } from "./metrics/historyService";
 import { db } from "./db";
 import { subscriptions, users, PLAN_MAP, TRIAL_DURATION_DAYS, userMedia } from "../shared/models/auth";
@@ -439,6 +440,45 @@ async function main() {
     } catch (error) {
       console.error("Insight analysis error:", error);
       const message = error instanceof Error ? error.message : "Error al analizar métricas";
+      res.status(500).json({ error: message });
+    }
+  });
+
+  server.post("/api/ai/generate-image", aiLimiter, verifyCsrfToken, isAuthenticated, async (req: any, res) => {
+    try {
+      if (!process.env.OPENAI_API_KEY) {
+        return res.status(503).json({ 
+          error: "El servicio de generación de imágenes no está configurado." 
+        });
+      }
+
+      const userId = req.user?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "No autenticado" });
+
+      const { businessType, businessDescription, postContent, style, size } = req.body;
+
+      if (!businessType || !businessDescription) {
+        return res.status(400).json({ error: "Se requiere tipo y descripción del negocio" });
+      }
+
+      const image = await generateAndStoreImage({
+        businessType,
+        businessDescription,
+        postContent,
+        style: style || "professional",
+        size: size || "1024x1024",
+      }, userId);
+
+      res.json({ 
+        success: true,
+        image: {
+          url: image.url,
+          revisedPrompt: image.revisedPrompt,
+        }
+      });
+    } catch (error) {
+      console.error("Image generation error:", error);
+      const message = error instanceof Error ? error.message : "Error al generar imagen";
       res.status(500).json({ error: message });
     }
   });
