@@ -86,14 +86,12 @@ export async function generateAndStoreImage(
   userId: string
 ): Promise<GeneratedImage> {
   const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
-  if (!bucketId) {
-    const result = await generateImage(request);
-    return result;
-  }
-
+  
   const openai = getOpenAIClient();
   const prompt = buildImagePrompt(request);
   const size = request.size || "1024x1024";
+
+  console.log("[AI Image] Generating with DALL-E 3, prompt length:", prompt.length);
 
   const response = await openai.images.generate({
     model: "dall-e-3",
@@ -102,46 +100,57 @@ export async function generateAndStoreImage(
     size,
     quality: "standard",
     style: "vivid",
-    response_format: "b64_json",
+    response_format: "url",
   });
 
   const imageData = response.data?.[0];
-  if (!imageData || !imageData.b64_json) {
-    throw new Error("No base64 image data in response");
+  if (!imageData || !imageData.url) {
+    throw new Error("No image URL in response");
   }
 
-  const buffer = Buffer.from(imageData.b64_json, "base64");
-  const timestamp = Date.now();
-  const filename = `ai-generated-${timestamp}.png`;
-  const storagePath = `uploads/${userId}/${filename}`;
+  console.log("[AI Image] Got URL from OpenAI, length:", imageData.url.length);
 
-  try {
-    const storage = new Storage();
-    const bucket = storage.bucket(bucketId);
-    const file = bucket.file(storagePath);
+  const openaiUrl = imageData.url;
+  let storedUrl = openaiUrl;
 
-    await file.save(buffer, {
-      metadata: {
-        contentType: "image/png",
+  if (bucketId) {
+    try {
+      console.log("[AI Image] Downloading image to store...");
+      const imageResponse = await fetch(openaiUrl);
+      const arrayBuffer = await imageResponse.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+
+      const timestamp = Date.now();
+      const filename = `ai-generated-${timestamp}.png`;
+      const storagePath = `uploads/${userId}/${filename}`;
+
+      const storage = new Storage();
+      const bucket = storage.bucket(bucketId);
+      const file = bucket.file(storagePath);
+
+      await file.save(buffer, {
         metadata: {
-          aiGenerated: "true",
-          prompt: prompt.substring(0, 500),
+          contentType: "image/png",
+          metadata: {
+            aiGenerated: "true",
+            prompt: prompt.substring(0, 500),
+          },
         },
-      },
-    });
+      });
 
-    const publicUrl = `/objects/uploads/${userId}/${filename}`;
-
-    return {
-      url: publicUrl,
-      previewUrl: publicUrl,
-      storedPath: storagePath,
-      revisedPrompt: imageData.revised_prompt,
-    };
-  } catch (error) {
-    console.error("Error storing generated image:", error);
-    throw new Error("Failed to store generated image");
+      storedUrl = `/objects/uploads/${userId}/${filename}`;
+      console.log("[AI Image] Stored at:", storedUrl);
+    } catch (error) {
+      console.error("[AI Image] Storage error, using OpenAI URL:", error);
+    }
   }
+
+  return {
+    url: storedUrl,
+    previewUrl: openaiUrl,
+    storedPath: storedUrl,
+    revisedPrompt: imageData.revised_prompt,
+  };
 }
 
 export async function generateMultipleImages(
