@@ -445,22 +445,28 @@ async function main() {
   });
 
   server.post("/api/ai/generate-image", aiLimiter, verifyCsrfToken, isAuthenticated, async (req: any, res) => {
+    console.log("[AI Image] Request received:", JSON.stringify(req.body));
     try {
       if (!process.env.OPENAI_API_KEY) {
+        console.log("[AI Image] ERROR: OPENAI_API_KEY not configured");
         return res.status(503).json({ 
           error: "El servicio de generación de imágenes no está configurado." 
         });
       }
 
       const userId = req.user?.claims?.sub;
+      console.log("[AI Image] User ID:", userId);
       if (!userId) return res.status(401).json({ error: "No autenticado" });
 
       const { businessType, businessDescription, postContent, style, size } = req.body;
+      console.log("[AI Image] Business type:", businessType, "Description length:", businessDescription?.length);
 
       if (!businessType || !businessDescription) {
+        console.log("[AI Image] ERROR: Missing business info");
         return res.status(400).json({ error: "Se requiere tipo y descripción del negocio" });
       }
 
+      console.log("[AI Image] Starting DALL-E generation...");
       const image = await generateAndStoreImage({
         businessType,
         businessDescription,
@@ -469,6 +475,7 @@ async function main() {
         size: size || "1024x1024",
       }, userId);
 
+      console.log("[AI Image] Generation successful, URL:", image.url, "Preview:", image.previewUrl);
       res.json({ 
         success: true,
         image: {
@@ -478,7 +485,7 @@ async function main() {
         }
       });
     } catch (error) {
-      console.error("Image generation error:", error);
+      console.error("[AI Image] Generation error:", error);
       const message = error instanceof Error ? error.message : "Error al generar imagen";
       res.status(500).json({ error: message });
     }

@@ -72,12 +72,15 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
   }
 
   const handleGenerateImage = async () => {
+    console.log("[AI Image Frontend] Button clicked, media count:", media.length)
     if (media.length >= MAX_MEDIA) {
       toast({ title: "Límite alcanzado", description: `Máximo ${MAX_MEDIA} archivos`, variant: "destructive" })
       return
     }
 
+    console.log("[AI Image Frontend] Checking onboarding data:", onboardingData?.businessProfile)
     if (!onboardingData?.businessProfile?.businessType || !onboardingData?.businessProfile?.businessDescription) {
+      console.log("[AI Image Frontend] Missing onboarding data")
       toast({ 
         title: "Información faltante", 
         description: "Completa el onboarding con información de tu negocio para generar imágenes", 
@@ -89,14 +92,17 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
     setGeneratingImage(true)
     try {
       let csrfToken = getCsrfToken()
+      console.log("[AI Image Frontend] CSRF token from cache:", csrfToken ? "exists" : "missing")
       if (!csrfToken) {
         const tokenResponse = await fetch("/api/csrf-token", { credentials: "include" })
         if (tokenResponse.ok) {
           const tokenData = await tokenResponse.json()
           csrfToken = tokenData.csrfToken
+          console.log("[AI Image Frontend] Got fresh CSRF token")
         }
       }
 
+      console.log("[AI Image Frontend] Calling /api/ai/generate-image...")
       const response = await fetch("/api/ai/generate-image", {
         method: "POST",
         headers: {
@@ -112,12 +118,15 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
         }),
       })
 
+      console.log("[AI Image Frontend] Response status:", response.status)
       if (!response.ok) {
         const data = await response.json()
+        console.log("[AI Image Frontend] Error response:", data)
         throw new Error(data.error || "Error al generar imagen")
       }
 
       const data = await response.json()
+      console.log("[AI Image Frontend] Success! Image URL:", data.image?.url, "Preview:", data.image?.previewUrl)
       setMedia(prev => [...prev, {
         url: data.image.url,
         name: `ai-generated-${Date.now()}.png`,
@@ -126,6 +135,7 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
 
       toast({ title: "Imagen generada", description: "La imagen fue creada con IA exitosamente" })
     } catch (err: any) {
+      console.error("[AI Image Frontend] Error:", err)
       toast({
         title: "Error",
         description: err.message || "No pudimos generar la imagen. Intenta de nuevo.",
