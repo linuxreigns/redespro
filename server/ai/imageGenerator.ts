@@ -30,26 +30,33 @@ function buildImagePrompt(request: ImageGenerationRequest): string {
   const { businessType, businessDescription, postContent, style = "professional" } = request;
 
   const styleDescriptions: Record<string, string> = {
-    professional: "clean, modern, corporate photography style with excellent lighting",
-    casual: "warm, friendly, lifestyle photography with natural lighting",
-    artistic: "creative, artistic composition with unique visual elements",
-    minimalist: "simple, elegant, minimalist design with lots of white space",
+    professional: "clean, modern, corporate photography style with excellent lighting and sharp focus",
+    casual: "warm, friendly, lifestyle photography with natural lighting and authentic feel",
+    artistic: "creative, artistic composition with unique visual elements and bold colors",
+    minimalist: "simple, elegant, minimalist design with lots of white space and clean lines",
   };
 
   const styleDesc = styleDescriptions[style];
 
-  let prompt = `Create a high-quality social media image for a ${businessType} business. `;
-  prompt += `The business is: ${businessDescription}. `;
+  let prompt = `Create a stunning, high-quality social media marketing image specifically for a ${businessType} business.\n\n`;
+  
+  prompt += `BUSINESS CONTEXT:\n`;
+  prompt += `- Industry/Type: ${businessType}\n`;
+  prompt += `- Description: ${businessDescription}\n\n`;
   
   if (postContent) {
-    prompt += `The image should complement this post content: "${postContent.substring(0, 200)}". `;
+    prompt += `POST CONTENT TO COMPLEMENT:\n"${postContent.substring(0, 300)}"\n\n`;
   }
 
-  prompt += `Style: ${styleDesc}. `;
-  prompt += "The image should be visually appealing for Instagram and Facebook, with vibrant colors and good composition. ";
-  prompt += "Do not include any text, logos, or watermarks in the image. ";
-  prompt += "The image should look authentic and not obviously AI-generated.";
+  prompt += `REQUIREMENTS:\n`;
+  prompt += `- The image MUST directly relate to ${businessType} and show relevant products, services, or scenarios for this specific business\n`;
+  prompt += `- Style: ${styleDesc}\n`;
+  prompt += `- Optimized for Instagram and Facebook with vibrant, eye-catching colors\n`;
+  prompt += `- Professional commercial photography quality\n`;
+  prompt += `- NO text, NO logos, NO watermarks, NO overlays\n`;
+  prompt += `- The image should look authentic and natural, suitable for social media marketing`;
 
+  console.log("[AI Image] Generated prompt for:", businessType, "- Length:", prompt.length);
   return prompt;
 }
 

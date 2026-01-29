@@ -305,12 +305,12 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] h-[85vh] flex flex-col p-0">
+      <DialogContent className="sm:max-w-[550px] max-h-[90vh] h-auto flex flex-col p-0 overflow-hidden">
         <DialogHeader className="px-6 pt-6 pb-2 shrink-0">
           <DialogTitle>Crear publicación</DialogTitle>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 px-6">
+        <ScrollArea className="flex-1 min-h-0 px-6">
           <div className="space-y-4 py-4">
           <div className="space-y-2">
             <Label>Plataforma</Label>
