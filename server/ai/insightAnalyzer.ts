@@ -184,7 +184,7 @@ REGLAS IMPORTANTES:
 3. El suggestedContent debe ser un post/story COMPLETO y atractivo, no un placeholder
 4. Basa las horas sugeridas en los datos de engagement por hora si están disponibles
 5. El contenido sugerido debe ser relevante para el tipo de negocio
-6. Incluye hashtags relevantes (máximo 10) en el contenido sugerido
+6. Incluye hashtags relevantes (máximo 10) en el contenido sugerido. IMPORTANTE: Siempre incluye hashtags de Panamá como #Panama #PanamaCity #PTY #507 #HechoEnPanama #EmprendedoresPanama #NegociosPanama
 7. Sé creativo pero profesional en el contenido
 
 Responde SOLO con el JSON, sin texto adicional.`;

@@ -74,7 +74,7 @@ Genera ${contentTypeLabel} para Instagram/Facebook que sea:
 1. Atractivo y relevante para el objetivo del negocio
 2. Con tono ${tone}
 3. En idioma ${language}
-${includeHashtags ? "4. Incluye hashtags relevantes (máximo 15)" : ""}
+${includeHashtags ? `4. Incluye hashtags relevantes (máximo 15). IMPORTANTE: Siempre incluye hashtags de Panamá como #Panama #PanamaCity #PTY #507 #HechoEnPanama #EmprendedoresPanama #NegociosPanama #PymePanama y otros relevantes al negocio y ubicación` : ""}
 ${includeEmojis ? "5. Usa emojis naturales pero no excesivos" : ""}
 ${fileNames.length > 0 ? "6. Relaciona el contenido con las imágenes/videos según los nombres de archivo" : ""}
 
