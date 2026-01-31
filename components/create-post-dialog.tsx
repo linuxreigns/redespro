@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { usePosts } from "@/hooks/use-posts"
@@ -305,12 +304,12 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] max-h-[90vh] h-auto flex flex-col p-0 overflow-hidden">
-        <DialogHeader className="px-6 pt-6 pb-2 shrink-0">
+      <DialogContent className="sm:max-w-[550px] max-h-[85vh] flex flex-col p-0">
+        <DialogHeader className="px-6 pt-6 pb-2 flex-shrink-0">
           <DialogTitle>Crear publicación</DialogTitle>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 min-h-0 px-6">
+        <div className="flex-1 overflow-y-auto px-6">
           <div className="space-y-4 py-4">
           <div className="space-y-2">
             <Label>Plataforma</Label>
@@ -481,9 +480,9 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
             />
           </div>
           </div>
-        </ScrollArea>
+        </div>
 
-        <div className="flex gap-2 px-6 pb-6 pt-2 border-t bg-background shrink-0">
+        <div className="flex gap-2 px-6 pb-6 pt-2 border-t bg-background flex-shrink-0">
           <Button
             variant="outline"
             className="flex-1"
