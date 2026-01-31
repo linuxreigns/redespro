@@ -422,7 +422,7 @@ async function main() {
       const userId = req.user?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "No autenticado" });
 
-      const { instagram, facebook, businessType, businessDescription, goals } = req.body;
+      const { instagram, facebook, businessType, businessDescription, goals, city } = req.body;
 
       if (!instagram && !facebook) {
         return res.status(400).json({ error: "Se requieren métricas de al menos una red social" });
@@ -434,6 +434,7 @@ async function main() {
         businessType,
         businessDescription,
         goals,
+        city,
       });
 
       res.json(analysis);

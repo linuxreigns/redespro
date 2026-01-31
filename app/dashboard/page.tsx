@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSocialInsights } from "@/hooks/use-social-insights"
 import { useAIAnalysis } from "@/hooks/use-ai-analysis"
 import { useMetricsHistory } from "@/hooks/use-metrics-history"
+import { useOnboarding } from "@/lib/onboarding-context"
 import Link from "next/link"
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts"
 
@@ -35,13 +36,17 @@ export default function DashboardPage() {
 
   const { analysis: aiAnalysis, isAnalyzing, analyzeInsights, error: aiError } = useAIAnalysis()
   const { history, isLoading: historyLoading, saveSnapshot, isSaving } = useMetricsHistory(30)
+  const { data: onboardingData } = useOnboarding()
 
   const handleAIAnalysis = async () => {
     if (!socialData) return
     try {
       await analyzeInsights({
-        instagram: socialData.instagram,
-        facebook: socialData.facebook,
+        instagram: socialData.instagram as Record<string, unknown> | null,
+        facebook: socialData.facebook as Record<string, unknown> | null,
+        businessType: onboardingData?.businessProfile?.businessType,
+        businessDescription: onboardingData?.businessProfile?.businessDescription,
+        city: onboardingData?.businessProfile?.city,
       })
     } catch (err) {
       console.error("AI analysis error:", err)

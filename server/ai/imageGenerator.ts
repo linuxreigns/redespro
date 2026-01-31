@@ -30,15 +30,15 @@ function buildImagePrompt(request: ImageGenerationRequest): string {
   const { businessType, businessDescription, postContent, style = "professional" } = request;
 
   const styleDescriptions: Record<string, string> = {
-    professional: "clean, modern, corporate photography style with excellent lighting and sharp focus",
-    casual: "warm, friendly, lifestyle photography with natural lighting and authentic feel",
-    artistic: "creative, artistic composition with unique visual elements and bold colors",
-    minimalist: "simple, elegant, minimalist design with lots of white space and clean lines",
+    professional: "clean, modern, corporate photography style with excellent natural lighting, sharp focus, and professional composition",
+    casual: "warm, friendly, lifestyle photography with soft natural lighting and genuine authentic feel",
+    artistic: "creative, artistic composition with unique visual elements, rich colors, and professional lighting",
+    minimalist: "simple, elegant, minimalist design with lots of white space, clean lines, and subtle details",
   };
 
   const styleDesc = styleDescriptions[style];
 
-  let prompt = `Create a stunning, high-quality social media marketing image specifically for a ${businessType} business.\n\n`;
+  let prompt = `PHOTOREALISTIC commercial photography for a ${businessType} business. Shot with a professional DSLR camera, natural lighting, real-world setting.\n\n`;
   
   prompt += `BUSINESS CONTEXT:\n`;
   prompt += `- Industry/Type: ${businessType}\n`;
@@ -48,13 +48,16 @@ function buildImagePrompt(request: ImageGenerationRequest): string {
     prompt += `POST CONTENT TO COMPLEMENT:\n"${postContent.substring(0, 300)}"\n\n`;
   }
 
-  prompt += `REQUIREMENTS:\n`;
-  prompt += `- The image MUST directly relate to ${businessType} and show relevant products, services, or scenarios for this specific business\n`;
+  prompt += `CRITICAL PHOTOREALISM REQUIREMENTS:\n`;
+  prompt += `- MUST look like a REAL photograph taken by a professional photographer, NOT AI-generated or CGI\n`;
+  prompt += `- Use natural, vibrant colors with rich saturation - avoid flat or washed-out tones\n`;
+  prompt += `- Include realistic textures, natural shadows, and depth of field\n`;
+  prompt += `- Show real products, real people, or real scenarios that a ${businessType} would actually photograph\n`;
   prompt += `- Style: ${styleDesc}\n`;
-  prompt += `- Optimized for Instagram and Facebook with vibrant, eye-catching colors\n`;
-  prompt += `- Professional commercial photography quality\n`;
-  prompt += `- NO text, NO logos, NO watermarks, NO overlays\n`;
-  prompt += `- The image should look authentic and natural, suitable for social media marketing`;
+  prompt += `- Lighting: Natural daylight or professional studio lighting with realistic highlights and shadows\n`;
+  prompt += `- Colors: Warm, inviting, and vibrant - typical of high-quality social media content\n`;
+  prompt += `- NO text, NO logos, NO watermarks, NO overlays, NO artificial filters\n`;
+  prompt += `- The image should be indistinguishable from a real professional photograph`;
 
   console.log("[AI Image] Generated prompt for:", businessType, "- Length:", prompt.length);
   return prompt;

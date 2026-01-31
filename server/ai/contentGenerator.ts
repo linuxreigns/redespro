@@ -11,6 +11,7 @@ interface ContentGenerationRequest {
   includeEmojis?: boolean;
   language?: string;
   fileNames?: string[];
+  city?: string;
 }
 
 function getOpenAIClient(): OpenAI {
@@ -39,6 +40,7 @@ export async function generateContent(
     includeEmojis = true,
     language = "es",
     fileNames = [],
+    city = "",
   } = request;
 
   const fileContext = fileNames.length > 0 
@@ -59,6 +61,8 @@ export async function generateContent(
         ? "atraer visitas al perfil"
         : "impulsar ventas directas";
 
+  const locationContext = city ? `- Ubicación: ${city}` : "";
+  
   const prompt = `Eres un experto en marketing para redes sociales, especializado en pequeños negocios en Latinoamérica.
 
 CONTEXTO DEL NEGOCIO:
@@ -67,6 +71,7 @@ CONTEXTO DEL NEGOCIO:
 - Objetivo: ${objectiveText}
 ${industry ? `- Industria: ${industry}` : ""}
 - Tono: ${tone}
+${locationContext}
 ${fileContext}
 
 TAREA:
@@ -74,7 +79,7 @@ Genera ${contentTypeLabel} para Instagram/Facebook que sea:
 1. Atractivo y relevante para el objetivo del negocio
 2. Con tono ${tone}
 3. En idioma ${language}
-${includeHashtags ? `4. Incluye hashtags relevantes (máximo 15). IMPORTANTE: Siempre incluye hashtags de Panamá como #Panama #PanamaCity #PTY #507 #HechoEnPanama #EmprendedoresPanama #NegociosPanama #PymePanama #EducacionPanama #AprendePanama y otros relevantes al negocio y ubicación` : ""}
+${includeHashtags ? `4. Incluye hashtags relevantes (máximo 15). IMPORTANTE: Genera hashtags específicos de la ubicación del negocio${city ? ` (${city})` : ""}. Incluye hashtags del país, ciudad, y región donde opera el negocio. Por ejemplo si está en Panamá incluye #Panama #PanamaCity #PTY #507 #HechoEnPanama, si está en México incluye #Mexico #CDMX #HechoEnMexico, etc. También incluye hashtags de la industria como educación (#Educacion #Aprendizaje), negocios (#Emprendedores #Pymes), etc.` : ""}
 ${includeEmojis ? "5. Usa emojis naturales pero no excesivos" : ""}
 ${fileNames.length > 0 ? "6. Relaciona el contenido con las imágenes/videos según los nombres de archivo" : ""}
 

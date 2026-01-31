@@ -13,6 +13,7 @@ interface ContentGenerationRequest {
   includeHashtags?: boolean;
   includeEmojis?: boolean;
   fileNames?: string[];
+  city?: string;
 }
 
 interface UseAIContentResult {

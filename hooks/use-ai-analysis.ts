@@ -31,6 +31,7 @@ interface AnalysisRequest {
   businessType?: string
   businessDescription?: string
   goals?: string[]
+  city?: string
 }
 
 export function useAIAnalysis() {

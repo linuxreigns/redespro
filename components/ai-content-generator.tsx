@@ -64,6 +64,7 @@ export function AIContentGenerator({
         includeHashtags: true,
         includeEmojis: true,
         fileNames: imageContext,
+        city: data.businessProfile.city,
       });
     } catch (err) {
       toast({

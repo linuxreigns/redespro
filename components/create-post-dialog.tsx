@@ -60,6 +60,7 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
         includeHashtags: true,
         includeEmojis: true,
         fileNames: media.length > 0 ? media.map(m => m.name) : undefined,
+        city: onboardingData.businessProfile.city,
       })
     } catch (err) {
       toast({
