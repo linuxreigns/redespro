@@ -158,27 +158,34 @@ export async function handleMetaCallback(req: Request, res: Response) {
 }
 
 async function saveInstagramConnection(userId: string, accessToken: string, expiresIn: number, fbUser: any) {
+  console.log("[Instagram OAuth] Saving connection for user:", userId);
+  
   const pagesResponse = await fetch(
     `${GRAPH_API_BASE}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${accessToken}`
   );
   const pagesData = await pagesResponse.json();
+  console.log("[Instagram OAuth] Pages found:", pagesData.data?.length || 0);
 
   if (!pagesData.data || pagesData.data.length === 0) {
+    console.error("[Instagram OAuth] No pages found");
     throw new Error("No se encontraron páginas de Facebook conectadas");
   }
 
   const pageWithInstagram = pagesData.data.find((page: any) => page.instagram_business_account);
   
   if (!pageWithInstagram) {
+    console.error("[Instagram OAuth] No Instagram Business account found on pages:", pagesData.data.map((p: any) => p.name));
     throw new Error("No se encontró cuenta de Instagram Business conectada a una página de Facebook");
   }
 
   const igAccount = pageWithInstagram.instagram_business_account;
+  console.log("[Instagram OAuth] Found IG account:", igAccount.username, "ID:", igAccount.id);
 
   const pageTokenResponse = await fetch(
     `${GRAPH_API_BASE}/${pageWithInstagram.id}?fields=access_token&access_token=${accessToken}`
   );
   const pageTokenData = await pageTokenResponse.json();
+  console.log("[Instagram OAuth] Got page token for page:", pageWithInstagram.name);
 
   const expiresAt = new Date(Date.now() + expiresIn * 1000);
 
@@ -204,12 +211,20 @@ async function saveInstagramConnection(userId: string, accessToken: string, expi
     updatedAt: new Date(),
   };
 
-  if (existing.length > 0) {
-    await db.update(socialConnections)
-      .set(connectionData)
-      .where(eq(socialConnections.id, existing[0].id));
-  } else {
-    await db.insert(socialConnections).values(connectionData);
+  try {
+    if (existing.length > 0) {
+      console.log("[Instagram OAuth] Updating existing connection");
+      await db.update(socialConnections)
+        .set(connectionData)
+        .where(eq(socialConnections.id, existing[0].id));
+    } else {
+      console.log("[Instagram OAuth] Creating new connection");
+      await db.insert(socialConnections).values(connectionData);
+    }
+    console.log("[Instagram OAuth] Connection saved successfully for user:", userId);
+  } catch (dbError) {
+    console.error("[Instagram OAuth] Database error:", dbError);
+    throw dbError;
   }
 }
 
