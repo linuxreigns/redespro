@@ -111,8 +111,8 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
         },
         credentials: "include",
         body: JSON.stringify({
-          businessType: onboardingData.businessProfile.businessType,
-          businessDescription: onboardingData.businessProfile.businessDescription,
+          businessType: onboardingData?.businessProfile?.businessType || "negocio",
+          businessDescription: onboardingData?.businessProfile?.businessDescription || "negocio local",
           postContent: content || undefined,
           style: "professional",
         }),
