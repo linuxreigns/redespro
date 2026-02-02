@@ -30,34 +30,51 @@ function buildImagePrompt(request: ImageGenerationRequest): string {
   const { businessType, businessDescription, postContent, style = "professional" } = request;
 
   const styleDescriptions: Record<string, string> = {
-    professional: "clean, modern, corporate photography style with excellent natural lighting, sharp focus, and professional composition",
-    casual: "warm, friendly, lifestyle photography with soft natural lighting and genuine authentic feel",
-    artistic: "creative, artistic composition with unique visual elements, rich colors, and professional lighting",
-    minimalist: "simple, elegant, minimalist design with lots of white space, clean lines, and subtle details",
+    professional: "editorial magazine quality, Canon 5D Mark IV, 50mm f/1.8 lens, shallow depth of field",
+    casual: "candid lifestyle shot, natural window light, iPhone 15 Pro quality, authentic moment",
+    artistic: "creative composition, golden hour lighting, Hasselblad medium format look",
+    minimalist: "clean product photography, soft box lighting, white seamless background",
   };
 
   const styleDesc = styleDescriptions[style];
 
-  let prompt = `PHOTOREALISTIC commercial photography for a ${businessType} business. Shot with a professional DSLR camera, natural lighting, real-world setting.\n\n`;
+  // Build a prompt that sounds like a real photography brief, not AI instructions
+  let prompt = `Professional photograph for ${businessType}: ${businessDescription}. `;
   
-  prompt += `BUSINESS CONTEXT:\n`;
-  prompt += `- Industry/Type: ${businessType}\n`;
-  prompt += `- Description: ${businessDescription}\n\n`;
-  
-  if (postContent) {
-    prompt += `POST CONTENT TO COMPLEMENT:\n"${postContent.substring(0, 300)}"\n\n`;
+  // Add specific photography context based on business type
+  const businessContexts: Record<string, string> = {
+    restaurante: "appetizing food photography with steam rising, fresh ingredients visible, wooden table setting",
+    restaurant: "appetizing food photography with steam rising, fresh ingredients visible, wooden table setting",
+    cafe: "cozy coffee shop atmosphere, latte art, warm ambient lighting, rustic decor",
+    cafetería: "cozy coffee shop atmosphere, latte art, warm ambient lighting, rustic decor",
+    tienda: "attractive product display, lifestyle context, customer browsing",
+    retail: "attractive product display, lifestyle context, customer browsing",
+    belleza: "beauty salon interior, happy client, professional stylist at work",
+    beauty: "beauty salon interior, happy client, professional stylist at work",
+    fitness: "gym environment, athletic person mid-workout, motivational energy",
+    gimnasio: "gym environment, athletic person mid-workout, motivational energy",
+    default: "authentic business scene, real customers, everyday moment captured"
+  };
+
+  const businessLower = businessType.toLowerCase();
+  let context = businessContexts.default;
+  for (const [key, value] of Object.entries(businessContexts)) {
+    if (businessLower.includes(key)) {
+      context = value;
+      break;
+    }
   }
 
-  prompt += `CRITICAL PHOTOREALISM REQUIREMENTS:\n`;
-  prompt += `- MUST look like a REAL photograph taken by a professional photographer, NOT AI-generated or CGI\n`;
-  prompt += `- Use natural, vibrant colors with rich saturation - avoid flat or washed-out tones\n`;
-  prompt += `- Include realistic textures, natural shadows, and depth of field\n`;
-  prompt += `- Show real products, real people, or real scenarios that a ${businessType} would actually photograph\n`;
-  prompt += `- Style: ${styleDesc}\n`;
-  prompt += `- Lighting: Natural daylight or professional studio lighting with realistic highlights and shadows\n`;
-  prompt += `- Colors: Warm, inviting, and vibrant - typical of high-quality social media content\n`;
-  prompt += `- NO text, NO logos, NO watermarks, NO overlays, NO artificial filters\n`;
-  prompt += `- The image should be indistinguishable from a real professional photograph`;
+  prompt += context + ". ";
+  
+  if (postContent) {
+    prompt += `Scene depicts: ${postContent.substring(0, 150)}. `;
+  }
+
+  prompt += `Technical specs: ${styleDesc}. `;
+  prompt += `Shot on location with available light, genuine textures and imperfections. `;
+  prompt += `Colors are true-to-life with natural skin tones. `;
+  prompt += `No text overlays, no graphics, no watermarks.`;
 
   console.log("[AI Image] Generated prompt for:", businessType, "- Length:", prompt.length);
   return prompt;
@@ -76,8 +93,8 @@ export async function generateImage(
     prompt,
     n: 1,
     size,
-    quality: "standard",
-    style: "vivid",
+    quality: "hd",
+    style: "natural",
   });
 
   const imageData = response.data?.[0];
@@ -108,8 +125,8 @@ export async function generateAndStoreImage(
     prompt,
     n: 1,
     size,
-    quality: "standard",
-    style: "vivid",
+    quality: "hd",
+    style: "natural",
     response_format: "url",
   });
 
