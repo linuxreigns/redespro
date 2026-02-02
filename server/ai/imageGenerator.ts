@@ -74,7 +74,7 @@ function buildImagePrompt(request: ImageGenerationRequest): string {
   prompt += `Technical specs: ${styleDesc}. `;
   prompt += `Shot on location with available light, genuine textures and imperfections. `;
   prompt += `Colors are true-to-life with natural skin tones. `;
-  prompt += `No text overlays, no graphics, no watermarks.`;
+  prompt += `CRITICAL: absolutely NO text, NO words, NO letters, NO numbers, NO logos, NO signs, NO captions, NO watermarks anywhere in the image. Pure photography only.`;
 
   console.log("[AI Image] Generated prompt for:", businessType, "- Length:", prompt.length);
   return prompt;
