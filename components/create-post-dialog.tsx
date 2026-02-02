@@ -40,6 +40,7 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
   const [media, setMedia] = useState<UploadedMedia[]>([])
   const [uploading, setUploading] = useState(false)
   const [generatingImage, setGeneratingImage] = useState(false)
+  const [previewImage, setPreviewImage] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { toast } = useToast()
@@ -374,16 +375,20 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
               ) : media.length > 0 ? (
                 <div className="grid grid-cols-4 gap-2">
                   {media.map((item, index) => (
-                    <div key={index} className="relative aspect-square rounded-lg overflow-hidden bg-muted">
+                    <div key={index} className="relative aspect-square rounded-lg overflow-hidden bg-muted group">
                       <img 
                         src={item.preview} 
                         alt={item.name}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover cursor-pointer transition-opacity group-hover:opacity-80"
+                        onClick={() => setPreviewImage(item.preview)}
                         onError={(e) => {
                           console.error("Image load error:", item.preview);
                           (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect fill='%23ddd' width='100' height='100'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3EError%3C/text%3E%3C/svg%3E";
                         }}
                       />
+                      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                        <span className="text-xs text-white bg-black/50 px-2 py-1 rounded">Ver grande</span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => removeMedia(index)}
@@ -511,6 +516,31 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
           </Button>
         </div>
       </DialogContent>
+
+      {previewImage && (
+        <div 
+          className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div className="relative max-w-4xl max-h-[90vh] w-full">
+            <img 
+              src={previewImage} 
+              alt="Vista previa"
+              className="w-full h-full object-contain rounded-lg"
+            />
+            <button
+              type="button"
+              onClick={() => setPreviewImage(null)}
+              className="absolute top-4 right-4 p-2 bg-white/90 text-black rounded-full hover:bg-white transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white text-sm bg-black/50 px-4 py-2 rounded">
+              Clic en cualquier lugar para cerrar
+            </p>
+          </div>
+        </div>
+      )}
     </Dialog>
   )
 }
