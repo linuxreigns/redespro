@@ -131,3 +131,7 @@ dist
 
 # Replit debugger
 .breakpoints
+
+# Local agent/editor state
+.local/
+.qwen/

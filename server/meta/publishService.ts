@@ -9,22 +9,39 @@ const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 // Convert relative URLs to absolute public URLs for Meta API
 function getPublicMediaUrl(url: string | undefined): string | undefined {
   if (!url) return undefined;
-  
+
   // If already an absolute URL, return as-is
   if (url.startsWith("http://") || url.startsWith("https://")) {
     return url;
   }
-  
+
+  // If it's a data URL (base64), return as-is (Meta API won't accept it, but we handle it downstream)
+  if (url.startsWith("data:")) {
+    return url;
+  }
+
   // Convert relative URL to absolute using the public domain
   // Priority: PUBLIC_DOMAIN (production) > REPLIT_DEV_DOMAIN (development)
-  const domain = process.env.PUBLIC_DOMAIN || process.env.REPLIT_DEV_DOMAIN || "redespro.linuxreigns.com";
-  const protocol = "https";
+  const domain = process.env.PUBLIC_DOMAIN || process.env.REPLIT_DEV_DOMAIN;
   
+  if (!domain) {
+    // Log a warning but still try to use the relative URL
+    // This will fail at publish time, but at least we warn early
+    console.warn(
+      "[PublishService] PUBLIC_DOMAIN or REPLIT_DEV_DOMAIN not configured. " +
+      "Publishing may fail for relative URLs. Set PUBLIC_DOMAIN in .env for production."
+    );
+    // Return as-is - Meta API will reject this, but it's better than a wrong domain
+    return url;
+  }
+
+  const protocol = process.env.NODE_ENV === "production" ? "https" : "http";
+
   // Ensure URL starts with /
   const path = url.startsWith("/") ? url : `/${url}`;
-  
+
   console.log(`[PublishService] Converting media URL: ${url} -> ${protocol}://${domain}${path}`);
-  
+
   return `${protocol}://${domain}${path}`;
 }
 

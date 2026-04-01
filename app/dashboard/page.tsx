@@ -13,30 +13,36 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSocialInsights } from "@/hooks/use-social-insights"
 import { useAIAnalysis } from "@/hooks/use-ai-analysis"
 import { useMetricsHistory } from "@/hooks/use-metrics-history"
+import { useStrategy } from "@/hooks/use-strategy"
+import { usePerformanceAnalyst } from "@/hooks/use-performance-analyst"
 import { useOnboarding } from "@/lib/onboarding-context"
+import { StrategyWidget, NoStrategyWidget, NextActionWidget } from "@/components/strategy-widgets"
+import { PerformanceInsights } from "@/components/performance-insights"
+import { PlanWidgets } from "@/components/plan-specific-widgets"
 import Link from "next/link"
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts"
 
 const CHART_COLORS = ["#8b5cf6", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#ec4899"]
 
 export default function DashboardPage() {
-  const { 
-    data: socialData, 
-    isLoading, 
-    error, 
-    refetch, 
-    totalFollowers, 
+  const {
+    data: socialData,
+    isLoading,
+    error,
+    refetch,
+    totalFollowers,
     totalEngagement,
     totalProfileViews,
     totalWebsiteClicks,
     totalReach,
     totalImpressions,
-    hasConnectedAccounts 
+    hasConnectedAccounts
   } = useSocialInsights()
 
   const { analysis: aiAnalysis, isAnalyzing, analyzeInsights, error: aiError } = useAIAnalysis()
   const { history, isLoading: historyLoading, saveSnapshot, isSaving } = useMetricsHistory(30)
   const { data: onboardingData } = useOnboarding()
+  const { strategy, profile, isLoading: strategyLoading, generateStrategy, hasActiveStrategy } = useStrategy()
 
   const handleAIAnalysis = async () => {
     if (!socialData) return
@@ -263,22 +269,42 @@ export default function DashboardPage() {
           </div>
 
           {!hasConnectedAccounts && !isLoading && (
-            <Card className="border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950">
-              <CardContent className="flex items-center gap-4 py-4">
-                <AlertCircle className="h-5 w-5 text-amber-600" />
-                <div className="flex-1">
-                  <p className="font-medium text-amber-800 dark:text-amber-200">
-                    Conecta tus redes sociales para análisis completo
-                  </p>
-                  <p className="text-sm text-amber-700 dark:text-amber-300">
-                    Obtén métricas detalladas, análisis de audiencia y recomendaciones personalizadas.
-                  </p>
-                </div>
-                <Button asChild size="sm">
-                  <Link href="/conectar-redes">Conectar redes</Link>
-                </Button>
-              </CardContent>
-            </Card>
+            <div className="space-y-4">
+              <Card className="border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950">
+                <CardContent className="flex items-center gap-4 py-4">
+                  <AlertCircle className="h-5 w-5 text-amber-600" />
+                  <div className="flex-1">
+                    <p className="font-medium text-amber-800 dark:text-amber-200">
+                      Conecta tus redes sociales para análisis completo
+                    </p>
+                    <p className="text-sm text-amber-700 dark:text-amber-300">
+                      Obtén métricas detalladas, análisis de audiencia y recomendaciones personalizadas.
+                    </p>
+                  </div>
+                  <Button asChild size="sm">
+                    <Link href="/conectar-redes">Conectar redes</Link>
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* Widget de estrategia para usuarios nuevos */}
+              <NoStrategyWidget
+                onGenerate={async () => {
+                  try {
+                    await generateStrategy({
+                      businessName: profile?.businessName || onboardingData?.businessName || "Mi Negocio",
+                      businessType: onboardingData?.businessProfile?.businessType || "general",
+                      businessDescription: onboardingData?.businessProfile?.businessDescription || "",
+                      city: onboardingData?.businessProfile?.city || "",
+                      brandTone: onboardingData?.brandRules?.tone,
+                    });
+                  } catch (err) {
+                    console.error("Error generating strategy:", err);
+                  }
+                }}
+                isLoading={strategyLoading}
+              />
+            </div>
           )}
 
           {isLoading && (
@@ -290,6 +316,36 @@ export default function DashboardPage() {
 
           {!isLoading && hasConnectedAccounts && (
             <>
+              {/* Widgets de Estrategia AaaS */}
+              <div className="grid gap-4 md:grid-cols-2">
+                {!hasActiveStrategy ? (
+                  <NoStrategyWidget
+                    onGenerate={async () => {
+                      try {
+                        await generateStrategy({
+                          businessName: profile?.businessName || onboardingData?.businessName || "Mi Negocio",
+                          businessType: onboardingData?.businessProfile?.businessType || "general",
+                          businessDescription: onboardingData?.businessProfile?.businessDescription || "",
+                          city: onboardingData?.businessProfile?.city || "",
+                          brandTone: onboardingData?.brandRules?.tone,
+                        });
+                      } catch (err) {
+                        console.error("Error generating strategy:", err);
+                      }
+                    }}
+                    isLoading={strategyLoading}
+                  />
+                ) : strategy ? (
+                  <>
+                    <StrategyWidget strategy={strategy} />
+                    <NextActionWidget strategy={strategy} />
+                  </>
+                ) : null}
+              </div>
+
+              {/* Widgets específicos por plan */}
+              <PlanWidgets />
+
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -391,13 +447,14 @@ export default function DashboardPage() {
               </div>
 
               <Tabs defaultValue="overview" className="space-y-4">
-                <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 lg:w-auto lg:inline-grid">
+                <TabsList className="grid w-full grid-cols-3 sm:grid-cols-7 lg:w-auto lg:inline-grid">
                   <TabsTrigger value="overview">Resumen</TabsTrigger>
                   <TabsTrigger value="content">Contenido</TabsTrigger>
                   <TabsTrigger value="audience">Audiencia</TabsTrigger>
                   <TabsTrigger value="timing">Horarios</TabsTrigger>
                   <TabsTrigger value="actions">Acciones</TabsTrigger>
                   <TabsTrigger value="history">Histórico</TabsTrigger>
+                  <TabsTrigger value="performance">Rendimiento</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview" className="space-y-4">
@@ -1217,6 +1274,11 @@ export default function DashboardPage() {
                       )}
                     </CardContent>
                   </Card>
+                </TabsContent>
+
+                {/* Tab Rendimiento */}
+                <TabsContent value="performance" className="space-y-4">
+                  <PerformanceInsights />
                 </TabsContent>
               </Tabs>
 

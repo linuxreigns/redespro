@@ -111,10 +111,41 @@ export default function OnboardingPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="restaurante">Restaurante</SelectItem>
-                    <SelectItem value="cafeteria">Cafetería</SelectItem>
-                    <SelectItem value="clinica">Clínica</SelectItem>
-                    <SelectItem value="servicios">Servicios</SelectItem>
-                    <SelectItem value="tienda">Tienda</SelectItem>
+                    <SelectItem value="cafeteria">Cafetería / Café</SelectItem>
+                    <SelectItem value="panaderia">Panadería / Repostería</SelectItem>
+                    <SelectItem value="bar">Bar / Antro / Discoteca</SelectItem>
+                    <SelectItem value="tienda_ropa">Tienda de Ropa / Moda</SelectItem>
+                    <SelectItem value="tienda_regalos">Tienda de Regalos / Souvenirs</SelectItem>
+                    <SelectItem value="tienda_mascotas">Tienda de Mascotas / Pet Shop</SelectItem>
+                    <SelectItem value="tienda_decoracion">Tienda de Decoración / Hogar</SelectItem>
+                    <SelectItem value="supermercado">Supermercado / Tienda de conveniencia</SelectItem>
+                    <SelectItem value="libreria">Librería / Papelería</SelectItem>
+                    <SelectItem value="floristeria">Floristería</SelectItem>
+                    <SelectItem value="joyeria">Joyería / Accesorios</SelectItem>
+                    <SelectItem value="farmacia">Farmacia</SelectItem>
+                    <SelectItem value="gimnasio">Gimnasio / Fitness / CrossFit</SelectItem>
+                    <SelectItem value="estudio_yoga">Estudio de Yoga / Pilates / Bienestar</SelectItem>
+                    <SelectItem value="salon_belleza">Salón de Belleza / Estética / Barbería</SelectItem>
+                    <SelectItem value="spa">Spa / Centro de Masajes</SelectItem>
+                    <SelectItem value="clinica">Clínica / Consultorio Médico</SelectItem>
+                    <SelectItem value="dentista">Consultorio Dental</SelectItem>
+                    <SelectItem value="veterinaria">Veterinaria / Clínica de Mascotas</SelectItem>
+                    <SelectItem value="educacion">Educación / Academia / Instituto</SelectItem>
+                    <SelectItem value="guarderia">Guardería / Jardín Infantil</SelectItem>
+                    <SelectItem value="taller_mecanico">Taller Mecánico / Automotriz</SelectItem>
+                    <SelectItem value="gasolinera">Gasolinera</SelectItem>
+                    <SelectItem value="inmobiliaria">Inmobiliaria / Bienes Raíces</SelectItem>
+                    <SelectItem value="constructora">Constructora / Arquitectura</SelectItem>
+                    <SelectItem value="abogados">Despacho de Abogados / Legal</SelectItem>
+                    <SelectItem value="contadores">Contadores / Asesoría Financiera</SelectItem>
+                    <SelectItem value="seguros">Seguros</SelectItem>
+                    <SelectItem value="viajes">Agencia de Viajes / Turismo</SelectItem>
+                    <SelectItem value="hotel">Hotel / Hospedaje / Airbnb</SelectItem>
+                    <SelectItem value="estudio_fotografia">Estudio de Fotografía / Video</SelectItem>
+                    <SelectItem value="diseno">Estudio de Diseño / Marketing</SelectItem>
+                    <SelectItem value="lavanderia">Lavandería / Tintorería</SelectItem>
+                    <SelectItem value="servicios">Servicios Profesionales</SelectItem>
+                    <SelectItem value="tienda">Tienda / Comercio</SelectItem>
                     <SelectItem value="otro">Otro</SelectItem>
                   </SelectContent>
                 </Select>
@@ -236,25 +267,49 @@ export default function OnboardingPage() {
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="whatsapp" id="cta-whatsapp" />
                     <Label htmlFor="cta-whatsapp" className="cursor-pointer font-normal">
-                      Compras Directas (WhatsApp)
+                      📱 Compras por WhatsApp
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="dm" id="cta-dm" />
                     <Label htmlFor="cta-dm" className="cursor-pointer font-normal">
-                      Envíanos un mensaje
+                      💬 Envíanos un DM / Mensaje
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="agenda" id="cta-agenda" />
                     <Label htmlFor="cta-agenda" className="cursor-pointer font-normal">
-                      Agenda tu cita
+                      📅 Agenda tu cita / reserva
                     </Label>
                   </div>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="website" id="cta-website" />
                     <Label htmlFor="cta-website" className="cursor-pointer font-normal">
-                      Más Visitas al Sitio Web
+                      🌐 Visitas al sitio web
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="ubicacion" id="cta-ubicacion" />
+                    <Label htmlFor="cta-ubicacion" className="cursor-pointer font-normal">
+                      📍 Visitas al local / ubicación
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="telefono" id="cta-telefono" />
+                    <Label htmlFor="cta-telefono" className="cursor-pointer font-normal">
+                      📞 Llamadas telefónicas
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="delivery" id="cta-delivery" />
+                    <Label htmlFor="cta-delivery" className="cursor-pointer font-normal">
+                      🚚 Pedidos a domicilio / Delivery
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <RadioGroupItem value="promocion" id="cta-promocion" />
+                    <Label htmlFor="cta-promocion" className="cursor-pointer font-normal">
+                      🏷️ Ver promociones / ofertas
                     </Label>
                   </div>
                 </RadioGroup>

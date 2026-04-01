@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import crypto from "crypto";
 import { db } from "../db";
-import { users, subscriptions, webhookEvents, PLAN_MAP } from "../../shared/models/auth";
+import { users, wooSubscriptions as subscriptions, webhookEvents, PLAN_MAP } from "../../shared/models/auth";
 import { eq, or } from "drizzle-orm";
 
 const WC_WEBHOOK_SECRET = process.env.WC_WEBHOOK_SECRET;

@@ -17,11 +17,17 @@ export const sessions = pgTable(
 // (IMPORTANT) This table is mandatory for Replit Auth, don't drop it.
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  email: varchar("email").unique(),
+  email: varchar("email").unique().notNull(),
+  passwordHash: varchar("password_hash", { length: 255 }),
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
   wooCustomerId: integer("woo_customer_id"),
+  emailVerifiedAt: timestamp("email_verified_at"),
+  emailVerificationToken: varchar("email_verification_token", { length: 255 }),
+  emailVerificationTokenExpires: timestamp("email_verification_token_expires"),
+  passwordResetToken: varchar("password_reset_token", { length: 255 }),
+  passwordResetTokenExpires: timestamp("password_reset_token_expires"),
   trialStartedAt: timestamp("trial_started_at").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -44,8 +50,8 @@ export type PlanType = "starter" | "pro";
 export type IntervalType = "monthly" | "annual";
 export type SubscriptionStatus = "active" | "pending" | "on_hold" | "cancelled" | "expired";
 
-// Subscriptions table for WooCommerce integration
-export const subscriptions = pgTable("subscriptions", {
+// WooCommerce Subscriptions table for WooCommerce integration
+export const wooSubscriptions = pgTable("woo_subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
   wooSubscriptionId: integer("woo_subscription_id"),
@@ -65,8 +71,8 @@ export const subscriptions = pgTable("subscriptions", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export type Subscription = typeof subscriptions.$inferSelect;
-export type InsertSubscription = typeof subscriptions.$inferInsert;
+export type WooSubscription = typeof wooSubscriptions.$inferSelect;
+export type InsertWooSubscription = typeof wooSubscriptions.$inferInsert;
 
 // Webhook events ledger for idempotency
 export const webhookEvents = pgTable("webhook_events", {
@@ -186,3 +192,6 @@ export const facebookMetricsHistory = pgTable("facebook_metrics_history", {
 
 export type FacebookMetricsHistory = typeof facebookMetricsHistory.$inferSelect;
 export type InsertFacebookMetricsHistory = typeof facebookMetricsHistory.$inferInsert;
+
+// Relaciones para users (definidas después de que todos los modelos estén importados)
+// Ver shared/schema.ts para las relaciones completas

@@ -1,5 +1,5 @@
 import { Express, Request, Response } from "express";
-import { isAuthenticated } from "../replit_integrations/auth";
+import { isAuthenticated } from "../auth/emailPasswordAuth";
 import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage";
 
 interface UploadedFile {
@@ -13,7 +13,7 @@ interface UploadedFile {
 export function registerUploadRoutes(server: Express) {
   server.post("/api/upload", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const userId = (req as any).user.claims.sub;
+      const userId = (req as any).user?.id;
 
       if (!req.files || Object.keys(req.files).length === 0) {
         return res.status(400).json({ error: "No files provided" });
@@ -48,25 +48,31 @@ export function registerUploadRoutes(server: Express) {
       const originalName = uploadedFile.name.replace(/[^a-zA-Z0-9.-]/g, '_');
       const ext = originalName.split(".").pop();
       const objectName = `uploads/${userId}/${timestamp}-${originalName}`;
-      
+
       const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
-      if (!bucketId) {
-        return res.status(500).json({ error: "Storage not configured" });
+      let url: string;
+
+      if (bucketId) {
+        const bucket = objectStorageClient.bucket(bucketId);
+        const gcsFile = bucket.file(objectName);
+
+        await gcsFile.save(uploadedFile.data, {
+          contentType: uploadedFile.mimetype,
+          metadata: {
+            originalName: uploadedFile.name,
+            uploadedBy: userId,
+            uploadedAt: new Date().toISOString(),
+          },
+        });
+
+        url = `/objects/${objectName}`;
+      } else {
+        // Fallback: return file as base64 data URL
+        // This is temporary and should only be used when object storage is not configured
+        const base64 = uploadedFile.data.toString('base64');
+        url = `data:${uploadedFile.mimetype};base64,${base64}`;
+        console.log("[Upload] Object storage not configured, returning base64 data URL");
       }
-
-      const bucket = objectStorageClient.bucket(bucketId);
-      const gcsFile = bucket.file(objectName);
-
-      await gcsFile.save(uploadedFile.data, {
-        contentType: uploadedFile.mimetype,
-        metadata: {
-          originalName: uploadedFile.name,
-          uploadedBy: userId,
-          uploadedAt: new Date().toISOString(),
-        },
-      });
-
-      const url = `/objects/${objectName}`;
 
       res.json({
         success: true,

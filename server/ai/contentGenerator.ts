@@ -18,7 +18,7 @@ function getOpenAIClient(): OpenAI {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error(
-      "OPENAI_API_KEY environment variable is not set. Please configure your OpenAI API key in the Replit secrets."
+      "OPENAI_API_KEY no está configurada. Configura tu API key en las variables de entorno."
     );
   }
   return new OpenAI({ apiKey });
@@ -43,7 +43,7 @@ export async function generateContent(
     city = "",
   } = request;
 
-  const fileContext = fileNames.length > 0 
+  const fileContext = fileNames.length > 0
     ? `\nCONTEXTO DE IMÁGENES/ARCHIVOS:\nLos nombres de los archivos subidos contienen pistas sobre el contenido visual:\n${fileNames.map(name => `- ${name.replace(/[-_]/g, ' ').replace(/\.[^.]+$/, '')}`).join('\n')}\nUsa esta información para hacer el post más relevante y específico al contenido visual.`
     : "";
 
@@ -62,7 +62,7 @@ export async function generateContent(
         : "impulsar ventas directas";
 
   const locationContext = city ? `- Ubicación: ${city}` : "";
-  
+
   const prompt = `Eres un experto en marketing para redes sociales, especializado en pequeños negocios en Latinoamérica.
 
 CONTEXTO DEL NEGOCIO:
@@ -85,23 +85,40 @@ ${fileNames.length > 0 ? "6. Relaciona el contenido con las imágenes/videos seg
 
 Genera solo el contenido, sin explicaciones adicionales.`;
 
-  const message = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
-    max_tokens: 1024,
-    messages: [
-      {
-        role: "user",
-        content: prompt,
-      },
-    ],
-  });
+  try {
+    const message = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      max_tokens: 1024,
+      messages: [
+        {
+          role: "user",
+          content: prompt,
+        },
+      ],
+      temperature: 0.7,
+    });
 
-  const textContent = message.choices[0]?.message?.content;
-  if (!textContent) {
-    throw new Error("No text content in response");
+    const textContent = message.choices[0]?.message?.content;
+    if (!textContent) {
+      throw new Error("La IA no generó contenido. Intenta de nuevo.");
+    }
+
+    return textContent.trim();
+  } catch (error) {
+    if (error instanceof OpenAI.APIError) {
+      if (error.status === 429) {
+        throw new Error("Límite de tasa alcanzado. Espera un momento e intenta de nuevo.");
+      }
+      if (error.status === 401) {
+        throw new Error("API key de OpenAI inválida. Verifica tu configuración.");
+      }
+      if (error.status === 503) {
+        throw new Error("Servicio de IA temporalmente no disponible. Intenta en unos minutos.");
+      }
+      throw new Error(`Error de OpenAI: ${error.message}`);
+    }
+    throw error;
   }
-
-  return textContent;
 }
 
 export async function generateMultipleContents(
@@ -118,8 +135,17 @@ export async function generateMultipleContents(
       await new Promise((resolve) => setTimeout(resolve, 500));
     } catch (error) {
       console.error(`Error generating content ${i + 1}:`, error);
-      throw error;
+      // If this is the first content, throw the error
+      // Otherwise, return what we have so far
+      if (contents.length === 0) {
+        throw error;
+      }
+      break;
     }
+  }
+
+  if (contents.length === 0) {
+    throw new Error("No se pudo generar contenido. Verifica tu configuración e intenta de nuevo.");
   }
 
   return contents;

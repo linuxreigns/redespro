@@ -12,7 +12,7 @@ import { Loader2, Sparkles, Calendar, BarChart3, ArrowRight } from "lucide-react
 export default function Home() {
   const router = useRouter()
   const { data } = useOnboarding()
-  const { user, isLoading, isAuthenticated, login } = useAuth()
+  const { user, isLoading, isAuthenticated } = useAuth()
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -23,6 +23,10 @@ export default function Home() {
       }
     }
   }, [isLoading, isAuthenticated, data.onboardingCompleted, router])
+
+  const handleAuth = () => {
+    router.push("/login")
+  }
 
   if (isLoading) {
     return (
@@ -51,7 +55,7 @@ export default function Home() {
             <Image src="/logo-redes-pro.png" alt="Redes Pro" width={40} height={40} className="h-10 w-10" />
             <span className="text-xl font-bold">Redes Pro</span>
           </div>
-          <Button onClick={login} size="lg">
+          <Button onClick={handleAuth} size="lg">
             Iniciar Sesión
           </Button>
         </div>
@@ -64,11 +68,11 @@ export default function Home() {
             <span className="text-primary">Redes Sociales</span>
           </h1>
           <p className="mx-auto mb-10 max-w-2xl text-lg text-muted-foreground sm:text-xl">
-            La plataforma SaaS diseñada para pequeñas empresas en LATAM. 
+            La plataforma SaaS diseñada para pequeñas empresas en LATAM.
             Planifica, programa y analiza tu contenido de Instagram y Facebook desde un solo lugar.
           </p>
-          
-          <Button onClick={login} size="lg" className="gap-2 text-lg px-8 py-6">
+
+          <Button onClick={handleAuth} size="lg" className="gap-2 text-lg px-8 py-6">
             Comenzar Ahora <ArrowRight className="h-5 w-5" />
           </Button>
         </div>

@@ -5,7 +5,7 @@ import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Instagram, Facebook, Edit, Trash2, Send, Clock, Plus, Loader2, AlertCircle, RefreshCw, ChevronLeft, ChevronRight } from "lucide-react"
+import { Instagram, Facebook, Edit, Trash2, Send, Clock, Plus, Loader2, AlertCircle, RefreshCw, ChevronLeft, ChevronRight, Sparkles } from "lucide-react"
 import { useState, useMemo } from "react"
 import {
   Dialog,
@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { usePosts, Post } from "@/hooks/use-posts"
 import { CreatePostDialog } from "@/components/create-post-dialog"
+import { ContentIdeaGenerator } from "@/components/content-idea-generator"
 import { cn } from "@/lib/utils"
 import { format, startOfWeek, addDays, isSameDay, addWeeks, subWeeks, parseISO } from "date-fns"
 import { es } from "date-fns/locale"
@@ -175,6 +176,7 @@ export default function CalendarioPage() {
   const draftPosts = posts.filter((p) => p.status === "draft")
   const failedPosts = posts.filter((p) => p.status === "failed")
   const selectedDayPosts = selectedDay ? getPostsForDay(selectedDay) : []
+  const [showIdeaGenerator, setShowIdeaGenerator] = useState(false)
 
   return (
     <AuthGuard>
@@ -189,6 +191,14 @@ export default function CalendarioPage() {
               <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading}>
                 <RefreshCw className={cn("h-4 w-4 sm:mr-2", isLoading && "animate-spin")} />
                 <span className="hidden sm:inline">Actualizar</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowIdeaGenerator(true)}
+              >
+                <Sparkles className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Generar con IA</span>
               </Button>
               <CreatePostDialog onSuccess={refetch} />
             </div>
@@ -464,6 +474,29 @@ export default function CalendarioPage() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
+
+          {/* Idea Generator Dialog */}
+          <Dialog open={showIdeaGenerator} onOpenChange={setShowIdeaGenerator}>
+            <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 text-purple-600" />
+                  Generador de Ideas con IA
+                </DialogTitle>
+              </DialogHeader>
+              <ContentIdeaGenerator
+                weekStart={weekDates[0]}
+                onIdeaSelected={(idea, date) => {
+                  setShowIdeaGenerator(false);
+                  // Aquí se podría abrir el CreatePostDialog con los datos prellenados
+                  toast({
+                    title: "Idea lista",
+                    description: `Idea de ${idea.contentType} lista para programar`,
+                  });
+                }}
+              />
+            </DialogContent>
+          </Dialog>
         </div>
       </AppLayout>
     </AuthGuard>

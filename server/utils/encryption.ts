@@ -5,17 +5,19 @@ const IV_LENGTH = 16;
 
 function getKey(): Buffer {
   const envKey = process.env.TOKEN_ENCRYPTION_KEY;
-  
-  if (envKey) {
-    const key = Buffer.from(envKey, "hex");
-    if (key.length === 32) {
-      return key;
-    }
-    return crypto.scryptSync(envKey, "redes-pro-salt", 32);
+
+  if (!envKey) {
+    throw new Error(
+      "TOKEN_ENCRYPTION_KEY environment variable is required. " +
+      "Generate a secure 64-character hex key for production."
+    );
   }
-  
-  const dbUrl = process.env.DATABASE_URL || "default-fallback-key-not-secure";
-  return crypto.scryptSync(dbUrl, "redes-pro-token-encryption", 32);
+
+  const key = Buffer.from(envKey, "hex");
+  if (key.length === 32) {
+    return key;
+  }
+  return crypto.scryptSync(envKey, "redes-pro-salt", 32);
 }
 
 export function encryptToken(token: string): string {

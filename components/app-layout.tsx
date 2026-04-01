@@ -17,6 +17,9 @@ import {
   LinkIcon,
   LogOut,
   Settings,
+  Target,
+  Image as ImageIcon,
+  Zap,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -30,15 +33,19 @@ import { Badge } from "@/components/ui/badge"
 import { useOnboarding } from "@/lib/onboarding-context"
 import { useAuth } from "@/hooks/use-auth"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import Image from "next/image"
+import NextImage from "next/image"
 import { NotificationPrompt } from "@/components/notification-prompt"
+import { NotificationButton } from "@/components/notification-button"
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Plan de Marketing", href: "/plan", icon: FileText },
   { name: "Calendario", href: "/calendario", icon: Calendar },
+  { name: "Estrategia", href: "/estrategia", icon: Target },
+  { name: "Biblioteca", href: "/biblioteca", icon: ImageIcon },
   { name: "Recomendaciones IA", href: "/recomendaciones", icon: Sparkles },
   { name: "Reportes", href: "/reportes", icon: BarChart3 },
+  { name: "Configurar Redes", href: "/configurar-redes", icon: Zap, badge: "Nuevo" },
   { name: "Conectar Redes", href: "/conectar-redes", icon: LinkIcon },
   { name: "Plan y Facturación", href: "/facturacion", icon: CreditCard },
 ]
@@ -49,13 +56,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const { data } = useOnboarding()
   const { user, logout } = useAuth()
 
-  const userName = user?.firstName 
+  const userName = user?.firstName
     ? `${user.firstName}${user.lastName ? ` ${user.lastName}` : ""}`
     : user?.email || "Usuario"
-  
-  const userInitials = user?.firstName 
+
+  const userInitials = user?.firstName
     ? user.firstName.charAt(0).toUpperCase()
     : user?.email?.charAt(0).toUpperCase() || "U"
+
+  const handleLogout = async () => {
+    await logout()
+    window.location.href = "/login"
+  }
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -67,7 +79,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </Button>
 
           <div className="flex items-center gap-3">
-            <Image src="/logo-redes-pro.png" alt="Redes Pro" width={32} height={32} className="h-8 w-8" />
+            <NextImage src="/logo-redes-pro.png" alt="Redes Pro" width={32} height={32} className="h-8 w-8" />
             <div className="flex flex-col">
               <span className="text-base font-bold leading-tight">Redes Pro</span>
               <span className="hidden text-xs text-muted-foreground sm:inline">Instagram + Facebook (Panamá)</span>
@@ -75,6 +87,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="ml-auto flex items-center gap-4">
+            <NotificationButton />
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="hidden gap-2 md:flex bg-transparent">
@@ -121,7 +135,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={logout} className="text-destructive">
+                <DropdownMenuItem onClick={handleLogout} className="text-destructive">
                   <LogOut className="mr-2 h-4 w-4" />
                   Cerrar sesión
                 </DropdownMenuItem>
@@ -154,8 +168,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   )}
                   onClick={() => setSidebarOpen(false)}
                 >
-                  <item.icon className="h-5 w-5" />
-                  {item.name}
+                  <item.icon className="h-5 w-5 flex-shrink-0" />
+                  <span className="flex-1">{item.name}</span>
+                  {item.badge && (
+                    <Badge variant="secondary" className="text-xs bg-primary/10 text-primary">
+                      {item.badge}
+                    </Badge>
+                  )}
                 </Link>
               )
             })}
