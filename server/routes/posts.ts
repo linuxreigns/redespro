@@ -5,6 +5,7 @@ import { db } from "../db";
 import { userMedia } from "../../shared/models/auth";
 import { eq, desc } from "drizzle-orm";
 import { createPostSchema, updatePostSchema, saveMediaSchema } from "../../shared/api-schemas";
+import { updateSubscriptionUsage } from "../middleware/subscription-limits";
 
 export function registerPostsRoutes(app: Express) {
   // Get all posts
@@ -45,6 +46,18 @@ export function registerPostsRoutes(app: Express) {
         mediaUrls,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
       });
+
+      console.log("[Posts][create]", {
+        userId,
+        postId: post.id,
+        platform: post.platform,
+        status: post.status,
+        scheduledAt: post.scheduledAt,
+        mediaCount: Array.isArray(post.mediaUrls) ? post.mediaUrls.length : 0,
+      });
+
+      // Update usage tracking
+      await updateSubscriptionUsage(userId);
 
       res.json({ post });
     } catch (error) {
@@ -112,11 +125,23 @@ export function registerPostsRoutes(app: Express) {
       const userId = req.user?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "No autenticado" });
 
+      console.log("[Posts][publish][start]", {
+        userId,
+        postId: req.params.id,
+      });
+
       const result = await publishScheduledPost(req.params.id, userId);
 
       if (result.instagram?.error === "Post no encontrado" || result.facebook?.error === "Post no encontrado") {
         return res.status(404).json({ error: "Post no encontrado" });
       }
+
+      console.log("[Posts][publish][result]", {
+        userId,
+        postId: req.params.id,
+        instagram: result.instagram,
+        facebook: result.facebook,
+      });
 
       res.json({ result });
     } catch (error) {
@@ -164,6 +189,9 @@ export function registerMediaRoutes(app: Express) {
       const [media] = await db.insert(userMedia)
         .values({ userId, url, name, type, size })
         .returning();
+
+      // Update usage tracking
+      await updateSubscriptionUsage(userId);
 
       res.json({ media });
     } catch (error) {

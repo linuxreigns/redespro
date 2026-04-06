@@ -135,3 +135,5 @@ dist
 # Local agent/editor state
 .local/
 .qwen/
+.codex/
+local-uploads/

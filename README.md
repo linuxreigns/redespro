@@ -2,6 +2,13 @@
 
 Prototipo SaaS completo para gestión automatizada de redes sociales, diseñado específicamente para pequeñas empresas en LATAM. **PWA lista para deployment en subdominio con integración Pagadito.**
 
+## Estado Actual (6 Abril 2026)
+
+- Backend y frontend operativos en desarrollo.
+- Creación de posts y publicación manual funcionando a nivel aplicación.
+- Persisten dependencias externas de permisos Meta para publicar en Facebook/Instagram en algunos perfiles.
+- Documento de actualización técnica: [CURRENT-STATUS.md](./CURRENT-STATUS.md)
+
 ## Características
 
 ### 8 Páginas Funcionales:
@@ -50,6 +57,12 @@ npm run dev
 
 Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
 
+### Notas de publicación en entorno local
+
+- Si no hay `DEFAULT_OBJECT_STORAGE_BUCKET_ID`, el sistema usa fallback local (`/local-uploads/...`).
+- Instagram exige URL pública de media; en local puede fallar publicación con imagen.
+- Facebook puede requerir permiso `pages_manage_posts`; si falta, reautoriza en `/conectar-redes`.
+
 ## Deployment en Vercel (Producción)
 
 ### Opción 1: Deploy Automático desde GitHub
@@ -84,40 +97,221 @@ vercel
 vercel --prod
 ```
 
-### Configurar Subdominio en linuxreigns.com
+---
 
-1. **En Vercel Dashboard:**
-   - Ve a tu proyecto > Settings > Domains
-   - Agrega: `redespro.linuxreigns.com` o `app.linuxreigns.com`
+## 🚀 Migración a WordPress (Producción)
 
-2. **En tu DNS Provider (donde gestionas linuxreigns.com):**
-   - Agrega un registro CNAME:
-     ```
-     Type: CNAME
-     Name: redespro (o app)
-     Value: cname.vercel-dns.com
-     TTL: 3600
-     ```
+**Nota:** Esta aplicación está diseñada para ser migrada a WordPress cuando esté lista para producción.
 
-3. **Vercel verificará automáticamente:**
-   - SSL certificado se emite automáticamente
-   - Tu app estará en: `https://redespro.linuxreigns.com`
+### Requisitos Previos
 
-### Integración con Pagadito
+- WordPress 5.8+ instalado
+- PHP 8.0+
+- MySQL 5.7+ o PostgreSQL (para la BD actual)
+- Acceso al servidor (SSH/SFTP)
 
-Como Pagadito ya está vinculado a `linuxreigns.com`, funcionará automáticamente en tu subdominio. Solo necesitas:
+### Pasos para la Migración
 
-1. **Configurar el dominio de callback en Pagadito:**
-   - URL de retorno: `https://redespro.linuxreigns.com/facturacion/success`
-   - URL de cancelación: `https://redespro.linuxreigns.com/facturacion/cancel`
+#### 1. Preparar la Aplicación Next.js
 
-2. **Agregar las credenciales en Vercel:**
-   - Ve a tu proyecto > Settings > Environment Variables
-   - Agrega (cuando implementes pagos reales):
-     ```
-     PAGADITO_API_KEY=tu_api_key
-     PAGADITO_API_SECRET=tu_api_secret
-     ```
+```bash
+# Build de producción
+npm run build
+
+# Verificar que el build funciona
+npm run start
+```
+
+#### 2. Configurar WordPress como Backend
+
+**Opción A: Next.js como tema personalizado de WordPress**
+
+1. Instalar plugin [WPGraphQL](https://www.wpgraphql.com/)
+2. Instalar plugin [WP Headless](https://wordpress.org/plugins/wp-headless/)
+3. Configurar Next.js para consumir WPGraphQL
+
+**Opción B: Next.js independiente + WordPress para contenido**
+
+1. Mantener Next.js como aplicación independiente
+2. Usar WordPress solo para:
+   - Blog / Contenido
+   - WooCommerce (ya configurado)
+   - Gestión de usuarios
+
+#### 3. Configurar el Servidor
+
+```bash
+# En tu servidor de producción
+cd /var/www/redespro
+
+# Clonar el repositorio
+git clone <tu-repositorio> .
+
+# Instalar dependencias
+npm install --production
+
+# Configurar variables de entorno
+cp .env.example .env
+# Editar .env con valores de producción
+
+# Build de producción
+npm run build
+
+# Configurar PM2 para mantener la app corriendo
+npm install -g pm2
+pm2 start npm --name "redespro" -- start
+pm2 save
+pm2 startup
+```
+
+#### 4. Configurar Nginx/Apache
+
+**Nginx:**
+```nginx
+server {
+    listen 80;
+    server_name redespro.app;
+
+    location / {
+        proxy_pass http://localhost:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    location /wp {
+        proxy_pass http://localhost:8080; # WordPress
+    }
+}
+```
+
+#### 5. Configurar SSL
+
+```bash
+# Con Let's Encrypt
+sudo apt install certbot python3-certbot-nginx
+sudo certbot --nginx -d redespro.app -d www.redespro.app
+```
+
+#### 6. Migrar Base de Datos
+
+```bash
+# Exportar BD actual
+pg_dump -U redespro_user redespro > backup.sql
+
+# Importar en servidor de producción
+psql -U usuario -h host -d redespro < backup.sql
+```
+
+#### 7. Configurar WooCommerce en WordPress
+
+1. Instalar plugin WooCommerce
+2. Instalar plugin WooCommerce Subscriptions
+3. Configurar productos (IDs: 101-106)
+4. Configurar webhooks:
+   - URL: `https://redespro.app/api/webhooks/woocommerce`
+   - Secret: `WC_WEBHOOK_SECRET` del `.env`
+
+---
+
+## 📋 Checklist Pre-Migración a WordPress
+
+- [ ] Build de producción funciona sin errores
+- [ ] Todas las variables de entorno configuradas
+- [ ] WooCommerce configurado con productos 101-106
+- [ ] Webhooks probados en staging
+- [ ] Base de datos respaldada
+- [ ] SSL configurado
+- [ ] PM2 o similar configurado para mantener app corriendo
+- [ ] Nginx/Apache configurado
+- [ ] Tests de flujo completo:
+  - [ ] Registro de usuario
+  - [ ] Trial de 30 días
+  - [ ] Upgrade a plan pago
+  - [ ] Webhook de WooCommerce funciona
+  - [ ] Feature gating por plan
+  - [ ] Agentes IA funcionando
+
+---
+
+## 🔄 Integración con WordPress
+
+### Endpoints que WordPress puede consumir
+
+La aplicación Next.js expone endpoints que WordPress puede usar:
+
+```
+GET  /api/subscription/me          # Estado de suscripción
+GET  /api/subscription/usage       # Uso mensual
+POST /api/agents/strategist/generate # Generar estrategia IA
+POST /api/agents/content-planner/* # Generar contenido IA
+```
+
+### Shortcodes para WordPress
+
+Puedes crear shortcodes en WordPress que consuman la API de Next.js:
+
+```php
+// En functions.php de tu tema
+function redespro_dashboard_shortcode() {
+    $response = wp_remote_get('https://redespro.app/api/subscription/me');
+    $data = json_decode(wp_remote_retrieve_body($response), true);
+    
+    return '<div id="redespro-dashboard">' . 
+           'Plan: ' . $data['plan'] . 
+           '</div>';
+}
+add_shortcode('redespro_dashboard', 'redespro_dashboard_shortcode');
+```
+
+### Integración de Usuarios
+
+**Opción 1: Usuarios compartidos via JWT**
+
+1. Instalar plugin [JWT Authentication for WP REST API](https://wordpress.org/plugins/jwt-authentication-for-wp-rest-api/)
+2. Configurar Next.js para usar JWT de WordPress
+3. Sincronizar usuarios entre WordPress y Next.js
+
+**Opción 2: Usuarios independientes**
+
+- Next.js gestiona sus propios usuarios
+- WordPress usa sus usuarios nativos
+- Sincronización manual o via webhooks
+
+---
+
+## 🎯 Estrategia Recomendada
+
+### Fase 1: MVP (Actual)
+- ✅ Next.js independiente
+- ✅ WooCommerce para pagos
+- ✅ Base de datos PostgreSQL
+
+### Fase 2: Integración WordPress
+- WordPress para blog/contenido
+- Next.js para dashboard de usuarios
+- WooCommerce compartido
+
+### Fase 3: Consolidación
+- Evaluar si migrar todo a WordPress + React
+- O mantener Next.js separado
+- Decisiones basadas en métricas de uso
+
+---
+
+## 📞 Soporte para Migración
+
+Para asistencia con la migración a WordPress:
+
+1. Revisar `scripts/MIGRATION-GUIDE.md`
+2. Contactar al equipo de desarrollo
+3. Consultar documentación de WordPress + Next.js
+
+---
+
+**Nota:** Esta aplicación está 100% funcional como Next.js independiente. La migración a WordPress es opcional y puede realizarse cuando el negocio lo requiera.
 
 ## PWA - Progressive Web App
 

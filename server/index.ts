@@ -3,9 +3,10 @@ import next from "next";
 import fileUpload from "express-fileupload";
 import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
+import path from "path";
 import "dotenv/config";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./auth/emailPasswordAuth";
-import { registerObjectStorageRoutes } from "./replit_integrations/object_storage/routes";
+import { registerObjectStorageRoutes } from "./integrations/object-storage/routes";
 import { registerEmailVerificationRoutes } from "./email/verificationRoutes";
 import { handleWooCommerceWebhook } from "./woocommerce/webhookHandler";
 import { processPendingPosts } from "./meta/publishService";
@@ -22,12 +23,15 @@ import { registerMediaLibraryRoutes } from "./routes/media-library";
 import { registerSubscriptionRoutes } from "./routes/subscription";
 import { registerWooCommerceWebhookRoutes } from "./routes/webhooks-woocommerce";
 import { registerNetworkSetupRoutes } from "./routes/network-setup";
-// Agentes AaaS - temporalmente comentados por inestabilidad
-// import { registerStrategistRoutes } from "./routes/agents";
-// import { registerOnboardingMigrationRoutes } from "./routes/onboarding";
-// import { registerContentPlannerRoutes } from "./routes/content-planner";
-// import { registerPerformanceAnalystRoutes } from "./routes/performance";
-// import { registerOptimizerRoutes } from "./routes/optimizer";
+import { registerSocialConnectRoutes } from "./routes/social-connect";
+import { registerProfileContextRoutes } from "./routes/profile-context";
+// Agentes AaaS
+import { registerStrategistRoutes } from "./routes/agents";
+import { registerOnboardingMigrationRoutes } from "./routes/onboarding";
+import { registerContentPlannerRoutes } from "./routes/content-planner";
+import { registerPerformanceAnalystRoutes } from "./routes/performance";
+import { registerOptimizerRoutes } from "./routes/optimizer";
+import { registerAutomationRoutes } from "./routes/automation";
 
 // Rate limiters
 const authLimiter = rateLimit({
@@ -67,8 +71,30 @@ async function main() {
     handleWooCommerceWebhook
   );
 
-  server.use(express.json());
+  server.use(express.json({ limit: "10mb" }));
+  server.use("/local-uploads", express.static(path.join(process.cwd(), "local-uploads")));
   server.use(cookieParser(process.env.SESSION_SECRET));
+
+  // Debug temporal: traza todas las llamadas a posts para aislar problemas UI/backend
+  server.use("/api/posts", (req, res, next) => {
+    const startedAt = Date.now();
+    console.log("[HTTP][posts][in]", {
+      method: req.method,
+      path: req.path,
+      hasSession: Boolean((req as any).session),
+      hasSessionUser: Boolean((req as any).session?.user),
+      contentType: req.headers["content-type"],
+    });
+    res.on("finish", () => {
+      console.log("[HTTP][posts][out]", {
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        durationMs: Date.now() - startedAt,
+      });
+    });
+    next();
+  });
 
   // Auth setup and routes
   await setupAuth(server);
@@ -90,12 +116,15 @@ async function main() {
   registerSubscriptionRoutes(server);
   registerWooCommerceWebhookRoutes(server);
   registerNetworkSetupRoutes(server);
-  // Agentes AaaS - temporalmente comentados
-  // registerStrategistRoutes(server);
-  // registerOnboardingMigrationRoutes(server);
-  // registerContentPlannerRoutes(server);
-  // registerPerformanceAnalystRoutes(server);
-  // registerOptimizerRoutes(server);
+  registerSocialConnectRoutes(server);
+  registerProfileContextRoutes(server);
+  // Agentes AaaS
+  registerStrategistRoutes(server);
+  registerOnboardingMigrationRoutes(server);
+  registerContentPlannerRoutes(server);
+  registerPerformanceAnalystRoutes(server);
+  registerOptimizerRoutes(server);
+  registerAutomationRoutes(server);
 
   // Next.js handler for remaining routes
   server.use((req, res) => {

@@ -10,45 +10,69 @@ const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 function getPublicMediaUrl(url: string | undefined): string | undefined {
   if (!url) return undefined;
 
+  // Meta Graph does not accept data URLs for media publishing
+  if (url.startsWith("data:")) {
+    return undefined;
+  }
+
   // If already an absolute URL, return as-is
   if (url.startsWith("http://") || url.startsWith("https://")) {
-    return url;
+    try {
+      const parsed = new URL(url);
+      const host = parsed.hostname.toLowerCase();
+      // Meta must be able to fetch the media from public internet
+      if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") {
+        return undefined;
+      }
+      return url;
+    } catch {
+      return undefined;
+    }
   }
 
-  // If it's a data URL (base64), return as-is (Meta API won't accept it, but we handle it downstream)
-  if (url.startsWith("data:")) {
-    return url;
-  }
+  // Convert relative URL to absolute using the configured public domain
+  const domain = process.env.PUBLIC_DOMAIN || process.env.DEV_PUBLIC_DOMAIN;
 
-  // Convert relative URL to absolute using the public domain
-  // Priority: PUBLIC_DOMAIN (production) > REPLIT_DEV_DOMAIN (development)
-  const domain = process.env.PUBLIC_DOMAIN || process.env.REPLIT_DEV_DOMAIN;
-  
+  // If domain not configured, cannot produce a public URL
   if (!domain) {
-    // Log a warning but still try to use the relative URL
-    // This will fail at publish time, but at least we warn early
-    console.warn(
-      "[PublishService] PUBLIC_DOMAIN or REPLIT_DEV_DOMAIN not configured. " +
-      "Publishing may fail for relative URLs. Set PUBLIC_DOMAIN in .env for production."
-    );
-    // Return as-is - Meta API will reject this, but it's better than a wrong domain
-    return url;
+    return undefined;
   }
-
-  const protocol = process.env.NODE_ENV === "production" ? "https" : "http";
+  const normalizedDomain = domain.replace(/^https?:\/\//, "");
+  const protocol = normalizedDomain.includes("localhost") || normalizedDomain.includes("127.0.0.1")
+    ? "http"
+    : "https";
 
   // Ensure URL starts with /
   const path = url.startsWith("/") ? url : `/${url}`;
 
-  console.log(`[PublishService] Converting media URL: ${url} -> ${protocol}://${domain}${path}`);
-
-  return `${protocol}://${domain}${path}`;
+  return `${protocol}://${normalizedDomain}${path}`;
 }
 
 interface PublishResult {
   success: boolean;
   postId?: string;
   error?: string;
+}
+
+function normalizeMetaError(rawError?: string): string {
+  const msg = String(rawError || "").trim();
+  const lower = msg.toLowerCase();
+  if (!msg) return "Error al publicar.";
+
+  if (lower.includes("url should represent a valid url") ||
+      lower.includes("only photo or video can be accepted as media type")) {
+    return "La imagen no tiene una URL pública válida para Meta.";
+  }
+
+  if (lower.includes("pages_manage_posts")) {
+    return "Falta permiso de Facebook para publicar (pages_manage_posts). Reautoriza la conexión de Facebook aceptando todos los permisos.";
+  }
+
+  if (lower.includes("missing permission")) {
+    return "Faltan permisos de Meta para publicar. Reautoriza la conexión y acepta todos los permisos solicitados.";
+  }
+
+  return msg;
 }
 
 async function waitForContainerReady(containerId: string, accessToken: string): Promise<{ success: boolean; status: string }> {
@@ -116,8 +140,7 @@ export async function publishToInstagram(
     if (urls.length === 1) {
       // Single image post
       const imageUrl = urls[0];
-      console.log(`[Instagram] Creating single image container: ${imageUrl}`);
-      
+
       const containerResponse = await fetch(
         `${GRAPH_API_BASE}/${igUserId}/media`,
         {
@@ -132,11 +155,10 @@ export async function publishToInstagram(
       );
 
       const containerData = await containerResponse.json();
-      console.log(`[Instagram] Container response:`, JSON.stringify(containerData));
 
       if (containerData.error) {
         console.error(`[Instagram] Container error:`, containerData.error);
-        return { success: false, error: containerData.error.message };
+        return { success: false, error: normalizeMetaError(containerData.error.message) };
       }
 
       const containerId = containerData.id;
@@ -167,23 +189,20 @@ export async function publishToInstagram(
       );
 
       const publishData = await publishResponse.json();
-      console.log(`[Instagram] Publish response:`, JSON.stringify(publishData));
 
       if (publishData.error) {
-        return { success: false, error: publishData.error.message };
+        return { success: false, error: normalizeMetaError(publishData.error.message) };
       }
 
       return { success: true, postId: publishData.id };
     } else {
       // Carousel post (multiple images)
-      console.log(`[Instagram] Creating carousel with ${urls.length} images`);
-      
+
       // Step 1: Create individual containers for each image
       const childContainerIds: string[] = [];
-      
+
       for (const imageUrl of urls) {
-        console.log(`[Instagram] Creating carousel item: ${imageUrl}`);
-        
+
         const containerResponse = await fetch(
           `${GRAPH_API_BASE}/${igUserId}/media`,
           {
@@ -198,11 +217,9 @@ export async function publishToInstagram(
         );
 
         const containerData = await containerResponse.json();
-        console.log(`[Instagram] Carousel item response:`, JSON.stringify(containerData));
 
         if (containerData.error) {
-          console.error(`[Instagram] Carousel item error:`, containerData.error);
-          return { success: false, error: `Error en imagen: ${containerData.error.message}` };
+          return { success: false, error: `Error en imagen: ${normalizeMetaError(containerData.error.message)}` };
         }
 
         if (!containerData.id) {
@@ -224,8 +241,7 @@ export async function publishToInstagram(
       }
 
       // Step 2: Create the carousel container
-      console.log(`[Instagram] Creating carousel container with children: ${childContainerIds.join(",")}`);
-      
+
       const carouselResponse = await fetch(
         `${GRAPH_API_BASE}/${igUserId}/media`,
         {
@@ -241,11 +257,9 @@ export async function publishToInstagram(
       );
 
       const carouselData = await carouselResponse.json();
-      console.log(`[Instagram] Carousel container response:`, JSON.stringify(carouselData));
 
       if (carouselData.error) {
-        console.error(`[Instagram] Carousel error:`, carouselData.error);
-        return { success: false, error: carouselData.error.message };
+        return { success: false, error: normalizeMetaError(carouselData.error.message) };
       }
 
       const carouselId = carouselData.id;
@@ -276,10 +290,9 @@ export async function publishToInstagram(
       );
 
       const publishData = await publishResponse.json();
-      console.log(`[Instagram] Carousel publish response:`, JSON.stringify(publishData));
 
       if (publishData.error) {
-        return { success: false, error: publishData.error.message };
+        return { success: false, error: normalizeMetaError(publishData.error.message) };
       }
 
       return { success: true, postId: publishData.id };
@@ -314,27 +327,54 @@ export async function publishToFacebook(
     const pageId = connection.pageId;
     const accessToken = decryptToken(connection.pageAccessToken || "");
 
-    const endpoint = imageUrl
-      ? `${GRAPH_API_BASE}/${pageId}/photos`
-      : `${GRAPH_API_BASE}/${pageId}/feed`;
+    const publishTextOnly = async (): Promise<PublishResult> => {
+      const response = await fetch(`${GRAPH_API_BASE}/${pageId}/feed`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, access_token: accessToken }),
+      });
 
-    const body = imageUrl
-      ? { url: imageUrl, message, access_token: accessToken }
-      : { message, access_token: accessToken };
+      const data = await response.json();
+      if (data.error) {
+        return { success: false, error: normalizeMetaError(data.error.message) };
+      }
+      return { success: true, postId: data.id || data.post_id };
+    };
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    const data = await response.json();
-
-    if (data.error) {
-      return { success: false, error: data.error.message };
+    if (!imageUrl) {
+      return publishTextOnly();
     }
 
-    return { success: true, postId: data.id || data.post_id };
+    const photoResponse = await fetch(`${GRAPH_API_BASE}/${pageId}/photos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: imageUrl, message, access_token: accessToken }),
+    });
+
+    const photoData = await photoResponse.json();
+    if (!photoData.error) {
+      return { success: true, postId: photoData.id || photoData.post_id };
+    }
+
+    // Fallback: si la URL de media no es válida/pública, publica al menos el texto.
+    const photoError = normalizeMetaError(String(photoData.error.message || ""));
+    const photoErrorLower = photoError.toLowerCase();
+    const shouldFallbackToText =
+      photoErrorLower.includes("url pública válida") ||
+      photoErrorLower.includes("imagen no tiene una url pública");
+
+    if (shouldFallbackToText) {
+      const textResult = await publishTextOnly();
+      if (textResult.success) {
+        return {
+          success: true,
+          postId: textResult.postId,
+          error: "La imagen no era pública/válida y se publicó solo el texto en Facebook.",
+        };
+      }
+    }
+
+    return { success: false, error: photoError || "Error al publicar en Facebook" };
   } catch (error) {
     console.error("Error publishing to Facebook:", error);
     return { success: false, error: "Error al publicar en Facebook" };
@@ -364,42 +404,76 @@ export async function publishScheduledPost(postId: string, userId?: string): Pro
     .set({ status: "publishing", updatedAt: new Date() })
     .where(eq(scheduledPosts.id, postId));
 
+  console.log("[Publish][start]", { postId, userId: userId || post.userId, platform: post.platform, status: post.status });
+
   const results: { instagram?: PublishResult; facebook?: PublishResult } = {};
   
   // Convert all media URLs to public URLs
-  const imageUrls = post.mediaUrls?.map(url => getPublicMediaUrl(url)).filter((url): url is string => !!url) || [];
+  const originalMediaUrls = post.mediaUrls || [];
+  const imageUrls = originalMediaUrls
+    .map(url => getPublicMediaUrl(url))
+    .filter((url): url is string => !!url);
   const firstImageUrl = imageUrls[0];
+  const hasInvalidMedia = originalMediaUrls.length > 0 && imageUrls.length === 0;
 
   try {
     if (post.platform === "instagram" || post.platform === "both") {
+      if (hasInvalidMedia) {
+        results.instagram = {
+          success: false,
+          error: "URL de imagen no pública para Instagram. Usa una URL https pública (no data:, localhost o ruta interna).",
+        };
+      } else {
       // Instagram supports carousel with multiple images
-      results.instagram = await publishToInstagram(post.userId, post.content, imageUrls);
+        results.instagram = await publishToInstagram(post.userId, post.content, imageUrls);
+      }
     }
 
     if (post.platform === "facebook" || post.platform === "both") {
+      if (hasInvalidMedia) {
+        // Si la imagen no es pública, igual intentamos publicar solo texto en Facebook.
+        results.facebook = await publishToFacebook(post.userId, post.content, undefined);
+        if (results.facebook.success) {
+          results.facebook.error = "La imagen no era pública y se publicó solo texto en Facebook.";
+        } else {
+          results.facebook.error =
+            results.facebook.error ||
+            "No se pudo publicar en Facebook sin imagen.";
+        }
+      } else {
       // Facebook only uses first image for now
-      results.facebook = await publishToFacebook(post.userId, post.content, firstImageUrl);
+        results.facebook = await publishToFacebook(post.userId, post.content, firstImageUrl);
+      }
     }
 
-    const allSuccessful =
-      (!results.instagram || results.instagram.success) &&
-      (!results.facebook || results.facebook.success);
+    const anySuccessful = Boolean(results.instagram?.success || results.facebook?.success);
+    const errors = [results.instagram?.error, results.facebook?.error]
+      .filter(Boolean)
+      .map((e) => normalizeMetaError(e)) as string[];
+    const hasErrors = errors.length > 0;
 
     await db
       .update(scheduledPosts)
       .set({
-        status: allSuccessful ? "published" : "failed",
-        publishedAt: allSuccessful ? new Date() : null,
+        status: anySuccessful ? "published" : "failed",
+        publishedAt: anySuccessful ? new Date() : null,
         instagramPostId: results.instagram?.postId || null,
         facebookPostId: results.facebook?.postId || null,
-        errorMessage: allSuccessful
+        errorMessage: !hasErrors
           ? null
-          : [results.instagram?.error, results.facebook?.error]
-              .filter(Boolean)
-              .join("; "),
+          : anySuccessful
+            ? `Publicado parcialmente: ${errors.join("; ")}`
+            : errors.join("; "),
         updatedAt: new Date(),
       })
       .where(eq(scheduledPosts.id, postId));
+
+    console.log("[Publish][done]", {
+      postId,
+      status: anySuccessful ? "published" : "failed",
+      instagram: results.instagram,
+      facebook: results.facebook,
+    });
 
     return results;
   } catch (error) {

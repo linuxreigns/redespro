@@ -307,19 +307,25 @@ export const isAuthenticated: RequestHandler = async (
   res: Response,
   next: NextFunction
 ) => {
-  console.log("[Auth Debug] req.session:", !!req.session);
-  console.log("[Auth Debug] req.session.user:", req.session?.user);
-  console.log("[Auth Debug] req.cookies:", req.cookies);
-  
   // Check if session exists and has user
   if (!req.session || !req.session.user) {
-    console.log("[Auth] No session or user in session");
+    console.warn("[Auth][unauthorized][no-session]", {
+      method: req.method,
+      path: req.path,
+      hasSession: Boolean(req.session),
+      hasSessionUser: Boolean(req.session?.user),
+    });
     return res.status(401).json({ message: "Unauthorized" });
   }
 
   const user = req.session.user as AuthUser | undefined;
   if (!user || !user.id) {
-    console.log("[Auth] No user or user.id");
+    console.warn("[Auth][unauthorized][invalid-session-user]", {
+      method: req.method,
+      path: req.path,
+      hasUser: Boolean(user),
+      hasUserId: Boolean(user?.id),
+    });
     return res.status(401).json({ message: "Unauthorized" });
   }
 
@@ -331,7 +337,11 @@ export const isAuthenticated: RequestHandler = async (
       if (req.session) {
         req.session.destroy(() => {});
       }
-      console.log("[Auth] User not found in DB");
+      console.warn("[Auth][unauthorized][user-not-found]", {
+        method: req.method,
+        path: req.path,
+        userId: user.id,
+      });
       return res.status(401).json({ message: "Unauthorized" });
     }
   } catch (error) {
@@ -339,7 +349,6 @@ export const isAuthenticated: RequestHandler = async (
     return res.status(500).json({ message: "Internal server error" });
   }
 
-  console.log("[Auth] User authenticated:", user.email);
   return next();
 };
 

@@ -35,7 +35,7 @@ function validateOrigin(req: any): boolean {
   if (origin) {
     try {
       const originUrl = new URL(origin);
-      if (originUrl.hostname !== allowedHost && !originUrl.hostname.endsWith(".replit.dev")) {
+      if (originUrl.hostname !== allowedHost) {
         return false;
       }
     } catch {
@@ -46,7 +46,7 @@ function validateOrigin(req: any): boolean {
   if (referer && !origin) {
     try {
       const refererUrl = new URL(referer);
-      if (refererUrl.hostname !== allowedHost && !refererUrl.hostname.endsWith(".replit.dev")) {
+      if (refererUrl.hostname !== allowedHost) {
         return false;
       }
     } catch {
@@ -66,6 +66,14 @@ export function verifyCsrfToken(req: any, res: any, next: any) {
   }
 
   if (!validateOrigin(req)) {
+    console.warn("[CSRF][blocked-origin]", {
+      method: req.method,
+      path: req.path,
+      origin: req.headers.origin,
+      referer: req.headers.referer,
+      host: req.headers.host,
+      forwardedHost: req.headers["x-forwarded-host"],
+    });
     return res.status(403).json({ error: "Origen no permitido" });
   }
 
@@ -73,6 +81,13 @@ export function verifyCsrfToken(req: any, res: any, next: any) {
   const headerToken = req.headers["x-csrf-token"];
 
   if (!cookieToken || !headerToken || cookieToken !== headerToken) {
+    console.warn("[CSRF][invalid-token]", {
+      method: req.method,
+      path: req.path,
+      hasCookieToken: Boolean(cookieToken),
+      hasHeaderToken: Boolean(headerToken),
+      tokenMatch: Boolean(cookieToken && headerToken && cookieToken === headerToken),
+    });
     return res.status(403).json({ error: "Token CSRF inválido" });
   }
 

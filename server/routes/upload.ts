@@ -1,6 +1,9 @@
 import type { Express, Request, Response } from "express";
 import { isAuthenticated, verifyCsrfToken } from "../middleware/auth";
 import rateLimit from "express-rate-limit";
+import { mediaLibraryService } from "../services/mediaLibraryService";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 const ALLOWED_MIME_TYPES = [
   "image/jpeg",
@@ -91,25 +94,55 @@ export function registerUploadRoutes(app: Express) {
 
       // Save file to Object Storage
       const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
+      let url: string;
       if (!bucketId) {
-        console.error("DEFAULT_OBJECT_STORAGE_BUCKET_ID not set");
-        return res.status(500).json({ error: "Storage not configured" });
+        const userDir = path.join(process.cwd(), "local-uploads", userId);
+        await mkdir(userDir, { recursive: true });
+        const diskPath = path.join(userDir, safeFilename);
+        await writeFile(diskPath, file.data);
+        url = `/local-uploads/${userId}/${safeFilename}`;
+        console.warn("[Upload] DEFAULT_OBJECT_STORAGE_BUCKET_ID not set, using local file fallback");
+      } else {
+        const { objectStorageClient } = await import("../integrations/object-storage/objectStorage");
+        const bucket = objectStorageClient.bucket(bucketId);
+        const gcsFile = bucket.file(objectName);
+
+        await gcsFile.save(file.data, {
+          contentType: file.mimetype,
+          metadata: {
+            originalName: file.name,
+            uploadedBy: userId,
+            uploadedAt: new Date().toISOString(),
+          },
+        });
+
+        url = `/objects/${objectName}`;
       }
 
-      const { objectStorageClient } = await import("../replit_integrations/object_storage/objectStorage");
-      const bucket = objectStorageClient.bucket(bucketId);
-      const gcsFile = bucket.file(objectName);
+      // Also register in unified content library so uploads are visible in /biblioteca.
+      try {
+        const collectionId = typeof req.body?.collectionId === "string" ? req.body.collectionId : undefined;
+        const collectionName = typeof req.body?.collectionName === "string" ? req.body.collectionName : undefined;
+        const tags = typeof req.body?.tags === "string"
+          ? req.body.tags.split(",").map((t: string) => t.trim()).filter(Boolean)
+          : undefined;
 
-      await gcsFile.save(file.data, {
-        contentType: file.mimetype,
-        metadata: {
+        await mediaLibraryService.addMedia({
+          userId,
+          fileName: safeFilename,
           originalName: file.name,
-          uploadedBy: userId,
-          uploadedAt: new Date().toISOString(),
-        },
-      });
-
-      const url = `/objects/${objectName}`;
+          fileUrl: url,
+          fileType: file.mimetype,
+          fileSize: file.size,
+          mimeType: file.mimetype,
+          collectionId,
+          collectionName,
+          tags,
+          source: "upload",
+        });
+      } catch (libraryError) {
+        console.error("[Upload] Saved object but failed to register in media library:", libraryError);
+      }
 
       res.json({
         success: true,

@@ -20,6 +20,31 @@ interface UploadedMedia {
   preview: string
 }
 
+interface PreviewState {
+  url: string
+  name: string
+}
+
+interface ActiveProfileContextResponse {
+  activeProfile?: {
+    platform: "facebook" | "instagram"
+    pageId: string
+    pageName: string
+  }
+  context?: {
+    businessType?: string
+    businessDescription?: string
+    targetAudience?: string
+    goals?: string[]
+    brandTone?: string
+    ctaPreference?: string
+    productsServices?: string
+    differentiators?: string
+    keywords?: string
+    extraInstructions?: string
+  }
+}
+
 interface CreatePostDialogProps {
   trigger?: React.ReactNode
   onSuccess?: () => void
@@ -40,7 +65,8 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
   const [media, setMedia] = useState<UploadedMedia[]>([])
   const [uploading, setUploading] = useState(false)
   const [generatingImage, setGeneratingImage] = useState(false)
-  const [previewImage, setPreviewImage] = useState<string | null>(null)
+  const [previewImage, setPreviewImage] = useState<PreviewState | null>(null)
+  const [activeProfileContext, setActiveProfileContext] = useState<ActiveProfileContextResponse | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { toast } = useToast()
@@ -50,18 +76,69 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
 
   const MAX_MEDIA = 10
 
+  const loadActiveProfileContext = async () => {
+    try {
+      const res = await fetch(`/api/profile-context/active?_ts=${Date.now()}`, {
+        credentials: "include",
+        cache: "no-store",
+      })
+
+      if (!res.ok) {
+        setActiveProfileContext(null)
+        return
+      }
+
+      const data = (await res.json()) as ActiveProfileContextResponse
+      setActiveProfileContext(data)
+    } catch {
+      setActiveProfileContext(null)
+    }
+  }
+
+  const resolveBusinessContext = () => {
+    const ctx = activeProfileContext?.context
+    const profileName = activeProfileContext?.activeProfile?.pageName
+    const onboardingProfile = onboardingData?.businessProfile
+
+    const businessType =
+      ctx?.businessType?.trim() ||
+      onboardingProfile?.businessType ||
+      "general"
+
+    const businessDescription =
+      ctx?.businessDescription?.trim() ||
+      (profileName ? `Negocio asociado a la página ${profileName}.` : "") ||
+      onboardingProfile?.businessDescription ||
+      "Negocio local enfocado en crecimiento en redes sociales."
+
+    const objective =
+      (Array.isArray(ctx?.goals) && ctx?.goals.length > 0 ? ctx?.goals[0] : "") ||
+      onboardingProfile?.objective ||
+      "generar más interacción"
+
+    const tone =
+      ctx?.brandTone?.trim() ||
+      onboardingData?.brandRules?.tone ||
+      "profesional"
+
+    const city = onboardingProfile?.city
+
+    return { businessType, businessDescription, objective, tone, city }
+  }
+
   const handleGenerateAI = async () => {
     try {
+      const businessContext = resolveBusinessContext()
       await generateContent({
-        businessType: onboardingData.businessProfile.businessType,
-        businessDescription: onboardingData.businessProfile.businessDescription,
-        objective: onboardingData.businessProfile.objective,
-        tone: onboardingData.brandRules.tone,
+        businessType: businessContext.businessType,
+        businessDescription: businessContext.businessDescription,
+        objective: businessContext.objective,
+        tone: businessContext.tone,
         contentType: "caption",
         includeHashtags: true,
         includeEmojis: true,
         fileNames: media.length > 0 ? media.map(m => m.name) : undefined,
-        city: onboardingData.businessProfile.city,
+        city: businessContext.city,
       })
     } catch (err) {
       toast({
@@ -79,12 +156,13 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
       return
     }
 
-    console.log("[AI Image Frontend] Checking onboarding data:", onboardingData?.businessProfile)
-    if (!onboardingData?.businessProfile?.businessType || !onboardingData?.businessProfile?.businessDescription) {
+    const businessContext = resolveBusinessContext()
+    console.log("[AI Image Frontend] Active context for image generation:", businessContext)
+    if (!businessContext.businessType || !businessContext.businessDescription) {
       console.log("[AI Image Frontend] Missing onboarding data")
       toast({ 
         title: "Información faltante", 
-        description: "Completa el onboarding con información de tu negocio para generar imágenes", 
+        description: "Completa el contexto del perfil activo para generar imágenes", 
         variant: "destructive" 
       })
       return
@@ -112,10 +190,18 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
         },
         credentials: "include",
         body: JSON.stringify({
-          businessType: onboardingData?.businessProfile?.businessType || "negocio",
-          businessDescription: onboardingData?.businessProfile?.businessDescription || "negocio local",
+          businessType: businessContext.businessType,
+          businessDescription: businessContext.businessDescription,
           postContent: content || undefined,
-          style: "professional",
+          style: "viral",
+          objective: businessContext.objective,
+          brandTone: businessContext.tone,
+          colorVibe: "vibrante",
+          mood: "alegre",
+          allowTextOverlay: true,
+          includeLogo: true,
+          logoText: activeProfileContext?.activeProfile?.pageName || undefined,
+          size: "1024x1792",
         }),
       })
 
@@ -162,6 +248,11 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
       }])
     }
   }, [open, initialMedia])
+
+  useEffect(() => {
+    if (!open) return
+    void loadActiveProfileContext()
+  }, [open])
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
@@ -236,6 +327,20 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
 
   const needsImage = platform === "instagram" || platform === "both"
 
+  const isNonPublicMediaUrl = (url: string) => {
+    if (!url) return true
+    if (url.startsWith("/local-uploads/") || url.startsWith("data:")) return true
+    if (url.startsWith("/objects/")) return false
+    try {
+      const parsed = new URL(url)
+      const host = parsed.hostname.toLowerCase()
+      if (host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") return true
+      return false
+    } catch {
+      return true
+    }
+  }
+
   const handleSubmit = async (immediate: boolean) => {
     if (!content.trim()) {
       toast({ title: "Error", description: "El contenido no puede estar vacío", variant: "destructive" })
@@ -255,8 +360,27 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
     setPublishNow(immediate)
 
     try {
+      let effectivePlatform = platform
+      const hasNonPublicMedia = media.some((m) => isNonPublicMediaUrl(m.url))
+      if (hasNonPublicMedia && (platform === "instagram" || platform === "both")) {
+        if (platform === "instagram") {
+          toast({
+            title: "No se puede publicar en Instagram desde local",
+            description: "La imagen no es pública. Usa Facebook o configura almacenamiento público.",
+            variant: "destructive",
+          })
+          return
+        }
+        effectivePlatform = "facebook"
+        setPlatform("facebook")
+        toast({
+          title: "Ajuste automático",
+          description: "La imagen es local/no pública. Se publicará solo en Facebook.",
+        })
+      }
+
       const post = await createPost({
-        platform,
+        platform: effectivePlatform,
         content: content.trim(),
         mediaUrls: media.length > 0 ? media.map((m) => m.url) : undefined,
         scheduledAt: scheduledAt || undefined,
@@ -380,7 +504,7 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
                         src={item.preview} 
                         alt={item.name}
                         className="w-full h-full object-cover cursor-pointer transition-opacity group-hover:opacity-80"
-                        onClick={() => setPreviewImage(item.preview)}
+                        onClick={() => setPreviewImage({ url: item.url || item.preview, name: item.name })}
                         onError={(e) => {
                           console.error("Image load error:", item.preview);
                           (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect fill='%23ddd' width='100' height='100'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3EError%3C/text%3E%3C/svg%3E";
@@ -522,21 +646,34 @@ export function CreatePostDialog({ trigger, onSuccess, initialMedia, open: contr
           className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center p-4"
           onClick={() => setPreviewImage(null)}
         >
-          <div className="relative max-w-4xl max-h-[90vh] w-full">
+          <div
+            className="relative max-w-5xl max-h-[92vh] w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
             <img 
-              src={previewImage} 
-              alt="Vista previa"
+              src={previewImage.url}
+              alt={previewImage.name || "Vista previa"}
               className="w-full h-full object-contain rounded-lg"
             />
-            <button
-              type="button"
-              onClick={() => setPreviewImage(null)}
-              className="absolute top-4 right-4 p-2 bg-white/90 text-black rounded-full hover:bg-white transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white text-sm bg-black/50 px-4 py-2 rounded">
-              Clic en cualquier lugar para cerrar
+            <div className="absolute top-4 right-4 flex gap-2">
+              <a
+                href={previewImage.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 text-xs bg-white/90 text-black rounded-md hover:bg-white transition-colors"
+              >
+                Abrir original
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="p-2 bg-white/90 text-black rounded-full hover:bg-white transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white text-sm bg-black/55 px-4 py-2 rounded">
+              Vista ampliada
             </p>
           </div>
         </div>

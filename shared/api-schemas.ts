@@ -1,5 +1,22 @@
 import { z } from "zod";
 
+function isAllowedMediaUrl(value: string): boolean {
+  if (value.startsWith("/objects/") || value.startsWith("/local-uploads/")) {
+    return true;
+  }
+  try {
+    const parsed = new URL(value);
+    return ["http:", "https:", "data:"].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function isValidScheduledDateTime(value: string): boolean {
+  // Accept both ISO datetime and browser datetime-local values.
+  return !Number.isNaN(Date.parse(value));
+}
+
 // Auth schemas
 export const registerSchema = z.object({
   email: z.string().email("Email inválido"),
@@ -19,14 +36,26 @@ export const createPostSchema = z.object({
     errorMap: () => ({ message: "Plataforma inválida. Usa: instagram, facebook o both" })
   }),
   content: z.string().min(1, "El contenido es requerido"),
-  mediaUrls: z.array(z.string().url()).optional(),
-  scheduledAt: z.string().datetime().optional(),
+  mediaUrls: z.array(
+    z.string().min(1, "URL de media inválida").refine(isAllowedMediaUrl, {
+      message: "URL de media inválida",
+    })
+  ).optional(),
+  scheduledAt: z.string().refine(isValidScheduledDateTime, {
+    message: "Fecha/hora inválida",
+  }).optional(),
 });
 
 export const updatePostSchema = z.object({
   content: z.string().optional(),
-  mediaUrls: z.array(z.string().url()).optional(),
-  scheduledAt: z.string().datetime().nullable().optional(),
+  mediaUrls: z.array(
+    z.string().min(1, "URL de media inválida").refine(isAllowedMediaUrl, {
+      message: "URL de media inválida",
+    })
+  ).optional(),
+  scheduledAt: z.string().refine(isValidScheduledDateTime, {
+    message: "Fecha/hora inválida",
+  }).nullable().optional(),
   status: z.enum(["draft", "scheduled", "published"]).optional(),
 });
 
@@ -36,7 +65,9 @@ export const publishPostSchema = z.object({
 
 // Media schemas
 export const saveMediaSchema = z.object({
-  url: z.string().url("URL inválida"),
+  url: z.string().min(1, "URL inválida").refine(isAllowedMediaUrl, {
+    message: "URL inválida",
+  }),
   name: z.string().min(1, "Nombre requerido"),
   type: z.string().min(1, "Tipo requerido"),
   size: z.number().positive().optional(),
@@ -83,7 +114,15 @@ export const generateImageSchema = z.object({
   businessType: z.string().min(1, "Tipo de negocio requerido"),
   businessDescription: z.string().min(1, "Descripción requerida"),
   postContent: z.string().optional(),
-  style: z.enum(["professional", "casual", "artistic", "minimalist"]).default("professional"),
+  style: z.enum(["professional", "casual", "artistic", "minimalist", "viral"]).default("viral"),
+  objective: z.string().optional(),
+  targetAudience: z.string().optional(),
+  brandTone: z.string().optional(),
+  colorVibe: z.enum(["vibrante", "pastel", "premium", "neon"]).optional(),
+  mood: z.enum(["alegre", "inspirador", "urgente", "confiable"]).optional(),
+  allowTextOverlay: z.boolean().optional(),
+  includeLogo: z.boolean().optional(),
+  logoText: z.string().optional(),
   size: z.enum(["1024x1024", "1024x1792", "1792x1024"]).default("1024x1024"),
 });
 
