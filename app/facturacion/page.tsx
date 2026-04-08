@@ -1,5 +1,6 @@
 "use client"
 
+
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,6 +13,10 @@ import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { useSubscription, formatDate, getStatusLabel, getTrialStatusLabel } from "@/hooks/use-subscription"
 import { Progress } from "@/components/ui/progress"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 const WOOCOMMERCE_STORE_URL = process.env.NEXT_PUBLIC_WOOCOMMERCE_URL || "https://tu-tienda.com"
 

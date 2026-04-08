@@ -204,7 +204,7 @@ export class NotificationService {
                     <td style="background-color: #f9fafb; padding: 20px 30px; text-align: center; border-top: 1px solid #e5e7eb;">
                       <p style="margin: 0 0 10px 0; color: #6b7280; font-size: 14px;">Redes Pro — Tu asistente de marketing con IA</p>
                       <p style="margin: 0; color: #9ca3af; font-size: 12px;">
-                        <a href="https://redespro.com/configuracion/notificaciones" style="color: #6b7280; text-decoration: underline;">Configurar notificaciones</a>
+                        <a href="https://redespro.app/configuracion/notificaciones" style="color: #6b7280; text-decoration: underline;">Configurar notificaciones</a>
                       </p>
                     </td>
                   </tr>
@@ -218,16 +218,16 @@ export class NotificationService {
 
     const text = `
       ${userName ? `¡Hola, ${userName}!` : "¡Hola!"}
-      
+
       ${title}
-      
+
       ${message}
-      
+
       ${actionUrl ? `${actionLabel}: ${actionUrl}` : ""}
-      
+
       ---
       Redes Pro — Tu asistente de marketing con IA
-      Configurar notificaciones: https://redespro.com/configuracion/notificaciones
+      Configurar notificaciones: https://redespro.app/configuracion/notificaciones
     `;
 
     return {

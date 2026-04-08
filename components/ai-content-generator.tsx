@@ -20,6 +20,18 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sparkles, Copy, RefreshCw, Check, ImageIcon, CheckCircle2, Send, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
+interface ActiveProfileContextResponse {
+  activeProfile?: {
+    pageName: string
+  }
+  context?: {
+    businessType?: string
+    businessDescription?: string
+    goals?: string[]
+    brandTone?: string
+  }
+}
+
 interface AIContentGeneratorProps {
   contentType: "caption" | "post" | "story";
   buttonText?: string;
@@ -40,6 +52,7 @@ export function AIContentGenerator({
   const [copied, setCopied] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [selectedImage, setSelectedImage] = useState<{ url: string; name: string } | null>(null);
+  const [activeProfileContext, setActiveProfileContext] = useState<ActiveProfileContextResponse | null>(null);
   const { data } = useOnboarding();
   const { content, loading, error, generateContent, clearContent } = useAIContent();
   const { files: userMedia, loading: mediaLoading } = useUserMedia();
@@ -52,19 +65,69 @@ export function AIContentGenerator({
     story: "Story Text",
   };
 
+  useEffect(() => {
+    if (!open) return;
+
+    let mounted = true;
+    const loadContext = async () => {
+      try {
+        const response = await fetch(`/api/profile-context/active?_ts=${Date.now()}`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          if (mounted) setActiveProfileContext(null);
+          return;
+        }
+
+        const payload = (await response.json()) as ActiveProfileContextResponse;
+        if (mounted) setActiveProfileContext(payload);
+      } catch {
+        if (mounted) setActiveProfileContext(null);
+      }
+    };
+
+    void loadContext();
+    return () => {
+      mounted = false;
+    };
+  }, [open]);
+
+  const resolveBusinessContext = () => {
+    const ctx = activeProfileContext?.context;
+    const activePageName = activeProfileContext?.activeProfile?.pageName;
+    const profile = data.businessProfile;
+
+    return {
+      businessType: ctx?.businessType?.trim() || profile.businessType || "general",
+      businessDescription:
+        ctx?.businessDescription?.trim() ||
+        profile.businessDescription ||
+        (activePageName ? `Negocio asociado a la página ${activePageName}.` : "Negocio local enfocado en crecimiento en redes sociales."),
+      objective:
+        (Array.isArray(ctx?.goals) && ctx.goals.length > 0 ? ctx.goals[0] : "") ||
+        profile.objective ||
+        "generar más interacción",
+      tone: ctx?.brandTone?.trim() || data.brandRules.tone || "profesional",
+      city: profile.city,
+    };
+  };
+
   const handleGenerate = async () => {
     try {
       const imageContext = selectedImage ? [selectedImage.name] : fileNames.length > 0 ? fileNames : undefined;
+      const businessContext = resolveBusinessContext();
       await generateContent({
-        businessType: data.businessProfile.businessType,
-        businessDescription: data.businessProfile.businessDescription,
-        objective: data.businessProfile.objective,
-        tone: data.brandRules.tone,
+        businessType: businessContext.businessType,
+        businessDescription: businessContext.businessDescription,
+        objective: businessContext.objective,
+        tone: businessContext.tone,
         contentType,
         includeHashtags: true,
         includeEmojis: true,
         fileNames: imageContext,
-        city: data.businessProfile.city,
+        city: businessContext.city,
       });
     } catch (err) {
       toast({
@@ -178,12 +241,12 @@ export function AIContentGenerator({
               <div className="rounded-lg bg-muted p-2">
                 <p className="text-muted-foreground text-xs">Negocio</p>
                 <p className="font-medium line-clamp-1">
-                  {data.businessProfile.businessType}
+                  {resolveBusinessContext().businessType}
                 </p>
               </div>
               <div className="rounded-lg bg-muted p-2">
                 <p className="text-muted-foreground text-xs">Tono</p>
-                <p className="font-medium capitalize">{data.brandRules.tone}</p>
+                <p className="font-medium capitalize">{resolveBusinessContext().tone}</p>
               </div>
             </div>
 

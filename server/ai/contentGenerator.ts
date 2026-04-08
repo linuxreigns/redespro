@@ -12,6 +12,67 @@ interface ContentGenerationRequest {
   language?: string;
   fileNames?: string[];
   city?: string;
+  profileContext?: string;
+  strategyContext?: string;
+}
+
+async function polishContentWithEditor(
+  openai: OpenAI,
+  original: string,
+  context: {
+    businessType: string;
+    objective: string;
+    tone: string;
+    contentType: "caption" | "post" | "story";
+    language: string;
+  }
+): Promise<string> {
+  const { businessType, objective, tone, contentType, language } = context;
+  const objectiveText =
+    objective === "mensajes"
+      ? "generar contactos y mensajes"
+      : objective === "visitas"
+        ? "atraer visitas al perfil"
+        : "impulsar ventas directas";
+
+  const editPrompt = `Reescribe el siguiente contenido para que se sienta PREMIUM y profesional.
+
+Contexto:
+- Tipo de negocio: ${businessType}
+- Objetivo: ${objectiveText}
+- Tono requerido: ${tone}
+- Tipo de contenido: ${contentType}
+- Idioma: ${language}
+
+Reglas:
+1. Mantén la intención original, pero mejora claridad, autoridad y persuasión.
+2. Elimina frases genéricas, relleno, clichés y tono infantil.
+3. Haz el CTA específico y accionable.
+4. Mantén naturalidad para redes sociales (sin sonar robótico).
+5. Devuelve solo el texto final.
+
+Texto original:
+${original}`;
+
+  const edited = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    max_tokens: 1024,
+    temperature: 0.45,
+    messages: [
+      {
+        role: "system",
+        content:
+          "Eres editor senior de copy para marcas. Elevas calidad sin perder naturalidad y sin inventar datos.",
+      },
+      {
+        role: "user",
+        content: editPrompt,
+      },
+    ],
+  });
+
+  const editedText = edited.choices[0]?.message?.content?.trim();
+  return editedText || original;
 }
 
 function getOpenAIClient(): OpenAI {
@@ -41,6 +102,8 @@ export async function generateContent(
     language = "es",
     fileNames = [],
     city = "",
+    profileContext = "",
+    strategyContext = "",
   } = request;
 
   const fileContext = fileNames.length > 0
@@ -49,10 +112,10 @@ export async function generateContent(
 
   const contentTypeLabel =
     contentType === "caption"
-      ? "un caption breve y atractivo"
+      ? "un caption con hook, valor y cierre"
       : contentType === "post"
-        ? "un post largo y detallado"
-        : "un story text para historias";
+        ? "un post de alto valor con estructura clara"
+        : "un texto breve para story con impacto inmediato";
 
   const objectiveText =
     objective === "mensajes"
@@ -62,8 +125,14 @@ export async function generateContent(
         : "impulsar ventas directas";
 
   const locationContext = city ? `- Ubicación: ${city}` : "";
+  const activeProfileContext = profileContext
+    ? `\nCONTEXTO DEL PERFIL ACTIVO:\n${profileContext}\n`
+    : "";
+  const activeStrategyContext = strategyContext
+    ? `\nCONTEXTO DE ESTRATEGIA ACTIVA:\n${strategyContext}\n`
+    : "";
 
-  const prompt = `Eres un experto en marketing para redes sociales, especializado en pequeños negocios en Latinoamérica.
+  const prompt = `Eres un estratega senior de contenido para marcas en Latinoamérica. Escribes como copywriter profesional de pago, no como principiante.
 
 CONTEXTO DEL NEGOCIO:
 - Tipo: ${businessType}
@@ -73,15 +142,20 @@ ${industry ? `- Industria: ${industry}` : ""}
 - Tono: ${tone}
 ${locationContext}
 ${fileContext}
+${activeProfileContext}
+${activeStrategyContext}
 
 TAREA:
 Genera ${contentTypeLabel} para Instagram/Facebook que sea:
 1. Atractivo y relevante para el objetivo del negocio
 2. Con tono ${tone}
 3. En idioma ${language}
-${includeHashtags ? `4. Incluye hashtags relevantes (máximo 15). IMPORTANTE: Genera hashtags específicos de la ubicación del negocio${city ? ` (${city})` : ""}. Incluye hashtags del país, ciudad, y región donde opera el negocio. Por ejemplo si está en Panamá incluye #Panama #PanamaCity #PTY #507 #HechoEnPanama, si está en México incluye #Mexico #CDMX #HechoEnMexico, etc. También incluye hashtags de la industria como educación (#Educacion #Aprendizaje), negocios (#Emprendedores #Pymes), etc.` : ""}
+${includeHashtags ? `4. Incluye hashtags relevantes (máximo 10). IMPORTANTE: Genera hashtags específicos de la ubicación del negocio${city ? ` (${city})` : ""}. Incluye hashtags del país, ciudad, y región donde opera el negocio. Por ejemplo si está en Panamá incluye #Panama #PanamaCity #PTY #507 #HechoEnPanama, si está en México incluye #Mexico #CDMX #HechoEnMexico, etc. También incluye hashtags de la industria como educación (#Educacion #Aprendizaje), negocios (#Emprendedores #Pymes), etc.` : ""}
 ${includeEmojis ? "5. Usa emojis naturales pero no excesivos" : ""}
 ${fileNames.length > 0 ? "6. Relaciona el contenido con las imágenes/videos según los nombres de archivo" : ""}
+7. Evita tono infantil, frases vacías y clichés.
+8. Usa lenguaje claro, específico, con propuesta de valor y CTA accionable.
+9. No inventes datos verificables (precios, direcciones, promociones) si no aparecen en el contexto.
 
 Genera solo el contenido, sin explicaciones adicionales.`;
 
@@ -95,7 +169,7 @@ Genera solo el contenido, sin explicaciones adicionales.`;
           content: prompt,
         },
       ],
-      temperature: 0.7,
+      temperature: 0.55,
     });
 
     const textContent = message.choices[0]?.message?.content;
@@ -103,7 +177,15 @@ Genera solo el contenido, sin explicaciones adicionales.`;
       throw new Error("La IA no generó contenido. Intenta de nuevo.");
     }
 
-    return textContent.trim();
+    const polished = await polishContentWithEditor(openai, textContent.trim(), {
+      businessType,
+      objective,
+      tone,
+      contentType,
+      language,
+    });
+
+    return polished.trim();
   } catch (error) {
     if (error instanceof OpenAI.APIError) {
       if (error.status === 429) {

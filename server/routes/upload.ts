@@ -2,8 +2,7 @@ import type { Express, Request, Response } from "express";
 import { isAuthenticated, verifyCsrfToken } from "../middleware/auth";
 import rateLimit from "express-rate-limit";
 import { mediaLibraryService } from "../services/mediaLibraryService";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { uploadPublicMedia } from "../services/public-media-upload";
 
 const ALLOWED_MIME_TYPES = [
   "image/jpeg",
@@ -90,34 +89,14 @@ export function registerUploadRoutes(app: Express) {
 
       const timestamp = Date.now();
       const safeFilename = `${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
-      const objectName = `uploads/${userId}/${safeFilename}`;
-
-      // Save file to Object Storage
-      const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
-      let url: string;
-      if (!bucketId) {
-        const userDir = path.join(process.cwd(), "local-uploads", userId);
-        await mkdir(userDir, { recursive: true });
-        const diskPath = path.join(userDir, safeFilename);
-        await writeFile(diskPath, file.data);
-        url = `/local-uploads/${userId}/${safeFilename}`;
-        console.warn("[Upload] DEFAULT_OBJECT_STORAGE_BUCKET_ID not set, using local file fallback");
-      } else {
-        const { objectStorageClient } = await import("../integrations/object-storage/objectStorage");
-        const bucket = objectStorageClient.bucket(bucketId);
-        const gcsFile = bucket.file(objectName);
-
-        await gcsFile.save(file.data, {
-          contentType: file.mimetype,
-          metadata: {
-            originalName: file.name,
-            uploadedBy: userId,
-            uploadedAt: new Date().toISOString(),
-          },
-        });
-
-        url = `/objects/${objectName}`;
-      }
+      const uploadResult = await uploadPublicMedia({
+        userId,
+        safeFilename,
+        originalName: file.name,
+        mimeType: file.mimetype,
+        data: file.data,
+      });
+      const url = uploadResult.url;
 
       // Also register in unified content library so uploads are visible in /biblioteca.
       try {
@@ -147,6 +126,7 @@ export function registerUploadRoutes(app: Express) {
       res.json({
         success: true,
         url,
+        storage: uploadResult.storage,
         filename: file.name,
         size: file.size,
         mimetype: file.mimetype,

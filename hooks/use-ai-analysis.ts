@@ -34,6 +34,34 @@ interface AnalysisRequest {
   city?: string
 }
 
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  const contentType = response.headers.get("content-type") || ""
+
+  if (contentType.includes("application/json")) {
+    const data = await response.json() as {
+      error?: string
+      message?: string
+      details?: Array<{ field?: string; message?: string }>
+    }
+
+    const base = data.message || data.error
+    if (base) {
+      if (Array.isArray(data.details) && data.details.length > 0) {
+        const detailText = data.details
+          .map((d) => d.field ? `${d.field}: ${d.message || "inválido"}` : (d.message || "inválido"))
+          .join(", ")
+        return `${base} (${detailText})`
+      }
+      return base
+    }
+  } else {
+    const text = (await response.text()).trim()
+    if (text) return text
+  }
+
+  return `${fallback} (HTTP ${response.status})`
+}
+
 export function useAIAnalysis() {
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
@@ -51,8 +79,8 @@ export function useAIAnalysis() {
       })
 
       if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || "Error al analizar métricas")
+        const message = await readErrorMessage(response, "Error al analizar métricas")
+        throw new Error(message)
       }
 
       const result = await response.json()

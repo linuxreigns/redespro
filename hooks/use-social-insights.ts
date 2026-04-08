@@ -163,6 +163,10 @@ interface SocialInsightsData {
   facebook: FacebookInsights | null;
   instagramError: string | null;
   facebookError: string | null;
+  activeProfile?: {
+    pageId: string;
+    pageName: string | null;
+  } | null;
 }
 
 export function useSocialInsights() {
@@ -218,14 +222,24 @@ export function useSocialInsights() {
     (data?.instagram?.recentPosts?.length || 0) +
     (data?.facebook?.recentPosts?.length || 0);
 
-  const totalProfileViews = 
-    (data?.instagram?.profileViews || 0) + (data?.facebook?.pageViews || 0);
+  const latestInstagramDay = data?.instagram?.dailyMetrics?.[data.instagram.dailyMetrics.length - 1];
+  const latestFacebookDay = data?.facebook?.dailyMetrics?.[data.facebook.dailyMetrics.length - 1];
 
-  const totalWebsiteClicks =
-    (data?.instagram?.websiteClicks || 0) + (data?.facebook?.websiteClicks || 0);
+  const instagramProfileViews = data?.instagram?.profileViews ?? latestInstagramDay?.profileViews ?? 0;
+  const facebookProfileViews = data?.facebook?.pageViews ?? latestFacebookDay?.pageViews ?? 0;
+  const totalProfileViews = instagramProfileViews + facebookProfileViews;
 
-  const totalReach =
-    (data?.instagram?.reach || 0) + (data?.facebook?.pageReach || 0);
+  const instagramWebsiteClicks = data?.instagram?.websiteClicks ?? latestInstagramDay?.websiteClicks ?? 0;
+  const facebookWebsiteClicks = data?.facebook?.websiteClicks ?? 0;
+  const totalWebsiteClicks = instagramWebsiteClicks + facebookWebsiteClicks;
+
+  const instagramReach = data?.instagram?.reach ?? latestInstagramDay?.reach ?? 0;
+  const facebookReachFromDaily = latestFacebookDay?.reach ?? 0;
+  const facebookReachFromPosts = data?.facebook?.recentPosts?.reduce((sum, post) => sum + (post.reach || 0), 0) || 0;
+  const facebookReach =
+    data?.facebook?.pageReach ??
+    (facebookReachFromDaily || facebookReachFromPosts);
+  const totalReach = instagramReach + facebookReach;
 
   const totalImpressions =
     (data?.instagram?.impressions || 0) + (data?.facebook?.pageImpressions || 0);

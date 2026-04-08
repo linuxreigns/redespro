@@ -1,6 +1,6 @@
 import { Express, Request, Response } from "express";
 import { isAuthenticated } from "../auth/emailPasswordAuth";
-import { objectStorageClient } from "../replit_integrations/object_storage/objectStorage";
+import { objectStorageClient } from "../integrations/object-storage/objectStorage";
 
 interface UploadedFile {
   name: string;

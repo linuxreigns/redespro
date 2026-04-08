@@ -79,6 +79,7 @@ export const generateContentSchema = z.object({
   businessDescription: z.string().min(1, "Descripción requerida"),
   objective: z.string().min(1, "Objetivo requerido"),
   tone: z.string().min(1, "Tono requerido"),
+  city: z.string().optional(),
   industry: z.string().optional(),
   contentType: z.enum(["post", "story", "caption"], {
     errorMap: () => ({ message: "Tipo de contenido inválido" })

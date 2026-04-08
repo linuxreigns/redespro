@@ -1,7 +1,9 @@
-"use client";
+"use client"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { Bell, Mail, Smartphone, Save } from "lucide-react";
 import { useNotifications, type NotificationPreferences } from "@/hooks/use-notifications";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +21,6 @@ import {
 import { toast } from "sonner";
 
 export default function NotificationPreferencesPage() {
-  const router = useRouter();
   const { preferences, updatePreferences, isLoading } = useNotifications();
   const [localPrefs, setLocalPrefs] = useState<NotificationPreferences | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -41,7 +42,7 @@ export default function NotificationPreferencesPage() {
     try {
       await updatePreferences(localPrefs);
       toast.success("Preferencias guardadas");
-    } catch (error) {
+    } catch (_error) {
       toast.error("Error al guardar preferencias");
     } finally {
       setIsSaving(false);

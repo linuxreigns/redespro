@@ -2,8 +2,7 @@ import type { Express, Request, Response } from "express";
 import { isAuthenticated, verifyCsrfToken } from "../middleware/auth";
 import { mediaLibraryService } from "../services/mediaLibraryService";
 import rateLimit from "express-rate-limit";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { uploadPublicMedia } from "../services/public-media-upload";
 
 const ALLOWED_MIME_TYPES = [
   "image/jpeg",
@@ -66,33 +65,14 @@ export function registerMediaLibraryRoutes(app: Express) {
 
       const timestamp = Date.now();
       const safeFilename = `${timestamp}-${Math.random().toString(36).substring(7)}.${ext}`;
-      const objectName = `uploads/${userId}/${safeFilename}`;
-
-      const bucketId = process.env.DEFAULT_OBJECT_STORAGE_BUCKET_ID;
-      let url: string;
-      if (!bucketId) {
-        const userDir = path.join(process.cwd(), "local-uploads", userId);
-        await mkdir(userDir, { recursive: true });
-        const diskPath = path.join(userDir, safeFilename);
-        await writeFile(diskPath, file.data);
-        url = `/local-uploads/${userId}/${safeFilename}`;
-        console.warn("[Media Library] DEFAULT_OBJECT_STORAGE_BUCKET_ID not set, using local file fallback");
-      } else {
-        const { objectStorageClient } = await import("../integrations/object-storage/objectStorage");
-        const bucket = objectStorageClient.bucket(bucketId);
-        const gcsFile = bucket.file(objectName);
-
-        await gcsFile.save(file.data, {
-          contentType: file.mimetype,
-          metadata: {
-            originalName: file.name,
-            uploadedBy: userId,
-            uploadedAt: new Date().toISOString(),
-          },
-        });
-
-        url = `/objects/${objectName}`;
-      }
+      const uploadResult = await uploadPublicMedia({
+        userId,
+        safeFilename,
+        originalName: file.name,
+        mimeType: file.mimetype,
+        data: file.data,
+      });
+      const url = uploadResult.url;
       const collectionId = typeof req.body?.collectionId === "string" ? req.body.collectionId : undefined;
       const collectionName = typeof req.body?.collectionName === "string" ? req.body.collectionName : undefined;
       const tags = typeof req.body?.tags === "string"
@@ -117,6 +97,7 @@ export function registerMediaLibraryRoutes(app: Express) {
         success: true,
         media,
         url,
+        storage: uploadResult.storage,
         filename: file.name,
         size: file.size,
         mimetype: file.mimetype,

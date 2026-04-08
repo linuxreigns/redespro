@@ -9,6 +9,36 @@ import { eq } from "drizzle-orm";
  * del negocio de forma consistente.
  */
 export class BusinessMemory {
+  private normalizeString(value: unknown): string | undefined {
+    if (typeof value !== "string") {
+      return undefined;
+    }
+
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+
+  private truncate(value: string | undefined, maxLength: number): string | undefined {
+    if (!value) {
+      return undefined;
+    }
+
+    return value.length > maxLength ? value.slice(0, maxLength) : value;
+  }
+
+  private sanitizeProfileInput(data: Partial<InsertBusinessProfile>): Partial<InsertBusinessProfile> {
+    return {
+      ...data,
+      businessName: this.truncate(this.normalizeString(data.businessName), 255),
+      businessType: this.truncate(this.normalizeString(data.businessType), 100),
+      city: this.truncate(this.normalizeString(data.city), 100),
+      country: this.truncate(this.normalizeString(data.country), 100),
+      brandTone: this.truncate(this.normalizeString(data.brandTone), 50),
+      ctaPreference: this.truncate(this.normalizeString(data.ctaPreference), 50),
+      whatsappNumber: this.truncate(this.normalizeString(data.whatsappNumber), 20),
+    };
+  }
+
   /**
    * Obtiene el perfil de negocio de un usuario
    */
@@ -26,6 +56,7 @@ export class BusinessMemory {
    * Crea o actualiza el perfil de negocio
    */
   async upsertProfile(userId: string, data: Partial<InsertBusinessProfile>): Promise<BusinessProfile> {
+    const sanitized = this.sanitizeProfileInput(data);
     const existing = await this.getProfile(userId);
 
     if (existing) {
@@ -33,7 +64,7 @@ export class BusinessMemory {
       const [updated] = await db
         .update(businessProfiles)
         .set({
-          ...data,
+          ...sanitized,
           updatedAt: new Date(),
         })
         .where(eq(businessProfiles.userId, userId))
@@ -47,19 +78,19 @@ export class BusinessMemory {
       .insert(businessProfiles)
       .values({
         userId,
-        businessName: data.businessName || "Negocio",
-        businessType: data.businessType || "general",
-        businessDescription: data.businessDescription,
-        city: data.city,
-        country: data.country,
-        targetAudience: data.targetAudience,
-        brandTone: data.brandTone,
-        contentPillars: data.contentPillars,
-        visualStyle: data.visualStyle,
-        goals: data.goals,
-        excludedWords: data.excludedWords,
-        ctaPreference: data.ctaPreference,
-        whatsappNumber: data.whatsappNumber,
+        businessName: sanitized.businessName || "Negocio",
+        businessType: sanitized.businessType || "general",
+        businessDescription: sanitized.businessDescription,
+        city: sanitized.city,
+        country: sanitized.country,
+        targetAudience: sanitized.targetAudience,
+        brandTone: sanitized.brandTone,
+        contentPillars: sanitized.contentPillars,
+        visualStyle: sanitized.visualStyle,
+        goals: sanitized.goals,
+        excludedWords: sanitized.excludedWords,
+        ctaPreference: sanitized.ctaPreference,
+        whatsappNumber: sanitized.whatsappNumber,
       })
       .returning();
 
@@ -75,10 +106,12 @@ export class BusinessMemory {
       return null;
     }
 
+    const sanitized = this.sanitizeProfileInput(updates);
+
     const [updated] = await db
       .update(businessProfiles)
       .set({
-        ...updates,
+        ...sanitized,
         updatedAt: new Date(),
       })
       .where(eq(businessProfiles.userId, userId))

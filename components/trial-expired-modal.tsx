@@ -78,7 +78,7 @@ export function TrialExpiredModal() {
   };
 
   const handleSubscribe = (productId: number) => {
-    window.open(`https://linuxreigns.com/?add-to-cart=${productId}&quantity=1`, "_blank");
+    window.open(`https://redespro.app/?add-to-cart=${productId}&quantity=1`, "_blank");
   };
 
   return (

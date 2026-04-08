@@ -2,16 +2,16 @@ import type { Express, Request, Response } from "express";
 import { isAuthenticated, verifyCsrfToken } from "../middleware/auth";
 import { getMetaAuthUrl, handleMetaCallback, getSocialConnections, disconnectSocial } from "../meta/oauthHandler";
 import { getAllSocialInsights } from "../meta/insightsService";
-import { handleTokenRefresh } from "../meta/tokenRefreshService";
+import { handleTokenRefresh, isTokenExpiringSoon } from "../meta/tokenRefreshService";
 import { saveCurrentMetrics, getHistoricalMetrics, getLatestMetricsDate } from "../metrics/historyService";
 import { db } from "../db";
 import { socialConnections } from "../../shared/models/auth";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { getHistorySchema } from "../../shared/api-schemas";
 
 export function registerSocialRoutes(app: Express) {
   console.log("[Social Routes] Registering OAuth routes");
-  // OAuth connection routes
+  // OAuth connection routes - Instagram Graph API
   app.get("/api/auth/instagram/connect", isAuthenticated, (req, res) => {
     console.log("[Social Routes] /api/auth/instagram/connect hit");
     return getMetaAuthUrl(req, res);
@@ -20,21 +20,85 @@ export function registerSocialRoutes(app: Express) {
     console.log("[Social Routes] /api/auth/facebook/connect hit");
     return getMetaAuthUrl(req, res);
   });
-  // Callbacks don't use isAuthenticated middleware - they validate session internally
+  
+  // Callbacks - MUST match Redirect URI in Meta App Dashboard
+  // Register BOTH /api/auth/ and /api/social/ paths to handle all cases
+  // Meta App ID: 26255015757458540
+  // Redirect URIs configured in Meta:
+  //   - http://localhost:5000/api/auth/instagram/callback
+  //   - http://localhost:5000/api/auth/facebook/callback
+  //   - http://localhost:5000/api/social/instagram/callback
+  //   - http://localhost:5000/api/social/facebook/callback
+  
+  // Instagram callbacks
   app.get("/api/auth/instagram/callback", (req, res) => {
     console.log("[Social Routes] /api/auth/instagram/callback hit");
     return handleMetaCallback(req, res);
   });
+  app.get("/api/social/instagram/callback", (req, res) => {
+    console.log("[Social Routes] /api/social/instagram/callback hit");
+    return handleMetaCallback(req, res);
+  });
+  
+  // Facebook callbacks
   app.get("/api/auth/facebook/callback", (req, res) => {
     console.log("[Social Routes] /api/auth/facebook/callback hit");
     return handleMetaCallback(req, res);
   });
+  app.get("/api/social/facebook/callback", (req, res) => {
+    console.log("[Social Routes] /api/social/facebook/callback hit");
+    return handleMetaCallback(req, res);
+  });
+  
   console.log("[Social Routes] OAuth routes registered");
   
   // Connection management
   app.get("/api/social/connections", isAuthenticated, getSocialConnections);
   app.delete("/api/social/instagram/disconnect", verifyCsrfToken, isAuthenticated, disconnectSocial);
   app.delete("/api/social/facebook/disconnect", verifyCsrfToken, isAuthenticated, disconnectSocial);
+
+  // Connection health check endpoint
+  app.get("/api/social/health", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ error: "No autenticado" });
+      }
+
+      const connections = await db.select()
+        .from(socialConnections)
+        .where(eq(socialConnections.userId, userId));
+
+      const now = new Date();
+      const health = connections.map(conn => ({
+        platform: conn.platform,
+        connected: true,
+        username: conn.platformUsername,
+        pageName: conn.pageName,
+        pageId: conn.pageId,
+        expiresAt: conn.accessTokenExpiresAt,
+        isExpired: conn.accessTokenExpiresAt ? now > conn.accessTokenExpiresAt : false,
+        needsRefresh: isTokenExpiringSoon(conn.accessTokenExpiresAt, 7),
+        daysUntilExpiry: conn.accessTokenExpiresAt 
+          ? Math.round((conn.accessTokenExpiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+          : null,
+      }));
+
+      res.json({
+        userId,
+        connections: health,
+        summary: {
+          total: health.length,
+          expired: health.filter(c => c.isExpired).length,
+          needsRefresh: health.filter(c => c.needsRefresh && !c.isExpired).length,
+          healthy: health.filter(c => !c.isExpired && !c.needsRefresh).length,
+        }
+      });
+    } catch (error: any) {
+      console.error("Error checking connection health:", error);
+      res.status(500).json({ error: error.message || "Error al verificar estado de conexiones" });
+    }
+  });
 
   // Token refresh endpoints
   app.post("/api/social/instagram/refresh", verifyCsrfToken, isAuthenticated, async (req: Request, res: Response) => {
@@ -84,6 +148,39 @@ export function registerSocialRoutes(app: Express) {
       }
 
       const insights = await getAllSocialInsights(userId);
+
+      // Evitar mezclar perfiles: si Facebook e Instagram apuntan a páginas distintas,
+      // se toma como perfil activo la página de Facebook y se descarta IG de otra página.
+      const connections = await db
+        .select({
+          platform: socialConnections.platform,
+          pageId: socialConnections.pageId,
+          pageName: socialConnections.pageName,
+        })
+        .from(socialConnections)
+        .where(eq(socialConnections.userId, userId));
+
+      const facebookConn = connections.find((c) => c.platform === "facebook");
+      const instagramConn = connections.find((c) => c.platform === "instagram");
+      const activePageId = facebookConn?.pageId || instagramConn?.pageId || null;
+
+      if (
+        facebookConn?.pageId &&
+        instagramConn?.pageId &&
+        instagramConn.pageId !== facebookConn.pageId
+      ) {
+        (insights as any).instagram = null;
+        (insights as any).instagramError =
+          `Instagram está conectado a "${instagramConn.pageName || instagramConn.pageId}", pero el perfil activo es "${facebookConn.pageName || facebookConn.pageId}". Cambia IG a la misma página para evitar mezcla.`;
+      }
+
+      (insights as any).activeProfile = activePageId
+        ? {
+            pageId: activePageId,
+            pageName: facebookConn?.pageName || instagramConn?.pageName || null,
+          }
+        : null;
+
       res.json(insights);
     } catch (error) {
       console.error("Error fetching social insights:", error);
@@ -91,48 +188,37 @@ export function registerSocialRoutes(app: Express) {
     }
   });
 
-  // Debug endpoint (for development)
-  app.get("/api/social/debug", isAuthenticated, async (req: Request, res: Response) => {
+  // NEW: Reset connection endpoint (for development)
+  app.post("/api/social/reset-connection", verifyCsrfToken, isAuthenticated, async (req: Request, res: Response) => {
     try {
       const userId = req.user?.claims?.sub;
+      const { platform } = req.body;
+
       if (!userId) {
         return res.status(401).json({ error: "No autenticado" });
       }
 
-      const connections = await db.select({
-        id: socialConnections.id,
-        platform: socialConnections.platform,
-        pageId: socialConnections.pageId,
-        pageName: socialConnections.pageName,
-        platformUserId: socialConnections.platformUserId,
-        platformUsername: socialConnections.platformUsername,
-        connectedAt: socialConnections.connectedAt,
-        expiresAt: socialConnections.accessTokenExpiresAt,
-      }).from(socialConnections).where(eq(socialConnections.userId, userId));
+      if (!platform || !["instagram", "facebook"].includes(platform)) {
+        return res.status(400).json({ error: "Plataforma inválida" });
+      }
 
-      const now = new Date();
-      const result = connections.map(c => ({
-        ...c,
-        isExpired: c.expiresAt ? now > c.expiresAt : false,
-        hasPageId: !!c.pageId,
-      }));
+      console.log(`[Social Reset] Resetting ${platform} connection for user ${userId}`);
 
-      const insights = await getAllSocialInsights(userId);
+      await db.delete(socialConnections)
+        .where(and(
+          eq(socialConnections.userId, userId),
+          eq(socialConnections.platform, platform)
+        ));
+
+      console.log(`[Social Reset] ${platform} connection deleted for user ${userId}`);
 
       res.json({
-        userId,
-        connectionCount: connections.length,
-        connections: result,
-        insightsStatus: {
-          instagramOk: !!insights.instagram,
-          facebookOk: !!insights.facebook,
-          instagramError: insights.instagramError,
-          facebookError: insights.facebookError,
-        }
+        success: true,
+        message: `${platform === "instagram" ? "Instagram" : "Facebook"} desconectado. Ahora puedes volver a conectar.`,
       });
     } catch (error: any) {
-      console.error("Debug endpoint error:", error);
-      res.status(500).json({ error: error.message });
+      console.error("[Social Reset] Error:", error);
+      res.status(500).json({ error: error.message || "Error al resetear conexión" });
     }
   });
 

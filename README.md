@@ -2,12 +2,13 @@
 
 Prototipo SaaS completo para gestión automatizada de redes sociales, diseñado específicamente para pequeñas empresas en LATAM. **PWA lista para deployment en subdominio con integración Pagadito.**
 
-## Estado Actual (6 Abril 2026)
+## Estado Actual (8 Abril 2026)
 
 - Backend y frontend operativos en desarrollo.
 - Creación de posts y publicación manual funcionando a nivel aplicación.
 - Persisten dependencias externas de permisos Meta para publicar en Facebook/Instagram en algunos perfiles.
 - Documento de actualización técnica: [CURRENT-STATUS.md](./CURRENT-STATUS.md)
+- Bitácora de cambios del 8 abril: [docs/ACTUALIZACION-2026-04-08.md](./docs/ACTUALIZACION-2026-04-08.md)
 
 ## Características
 
@@ -59,8 +60,8 @@ Abre [http://localhost:3000](http://localhost:3000) en tu navegador.
 
 ### Notas de publicación en entorno local
 
-- Si no hay `DEFAULT_OBJECT_STORAGE_BUCKET_ID`, el sistema usa fallback local (`/local-uploads/...`).
-- Instagram exige URL pública de media; en local puede fallar publicación con imagen.
+- Si no hay `DEFAULT_OBJECT_STORAGE_BUCKET_ID`, el sistema intenta fallback a WordPress Media API (`WP_MEDIA_*`) y solo luego local.
+- Instagram exige URL pública de media; con fallback WordPress el usuario final mantiene UX de "subir y ya".
 - Facebook puede requerir permiso `pages_manage_posts`; si falta, reautoriza en `/conectar-redes`.
 
 ## Deployment en Vercel (Producción)

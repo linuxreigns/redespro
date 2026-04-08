@@ -2,10 +2,91 @@
 
 ## Estado Final del Proyecto
 
-**Fecha:** 27 de marzo de 2026  
+**Fecha:** 8 de abril de 2026  
 **Estado:** ✅ **AaaS COMPLETAMENTE IMPLEMENTADO**  
-**Build:** ✅ Exitoso (`npm run build`)  
-**Páginas:** 16 rutas estáticas generadas
+**Servidor:** ✅ Corriendo en `http://localhost:5000`  
+**Build:** ✅ Ajustes críticos aplicados (OAuth, publicación, calidad IA, upload público)  
+**Dominio:** `redespro.app`
+
+---
+
+## 🚀 INICIO RÁPIDO
+
+### Iniciar Servidor (Desarrollo)
+
+```bash
+# 1. Ir al directorio del proyecto
+cd /home/bob/proyectos/RedesPro/RedesPRO
+
+# 2. Iniciar servidor
+npm run dev
+
+# 3. Acceder a la aplicación
+# http://localhost:5000
+```
+
+---
+
+## 🆕 Registro de Mejoras (8 abril 2026)
+
+### Meta / OAuth
+- Scope agregado: `pages_manage_posts` para publicación en Facebook.
+- Scope agregado: `business_management` para fallback de páginas en Business Portfolio.
+- Archivo: `server/routes/social-connect.ts`
+
+### Publicación IG+FB
+- Se evitó la publicación parcial inesperada en `both` cuando la imagen no es pública.
+- Archivo: `server/meta/publishService.ts`
+
+### Calidad IA (texto + estrategia)
+- `generate-content` ahora usa contexto activo + estrategia activa del usuario.
+- Se agregó una segunda pasada de edición de copy con tono profesional.
+- Archivos:
+  - `server/routes/ai.ts`
+  - `server/ai/contentGenerator.ts`
+  - `shared/api-schemas.ts`
+
+### Calidad IA (imágenes)
+- Se reforzó prompt para evitar estética infantil / “template look”.
+- Se ajustaron defaults de generación para estética profesional.
+- Archivos:
+  - `server/ai/imageGenerator.ts`
+  - `components/create-post-dialog.tsx`
+
+### Upload público automático (“subir y ya”)
+- Implementado servicio unificado de subida pública:
+  1. Object Storage
+  2. WordPress Media API
+  3. local-uploads (último fallback)
+- Archivos:
+  - `server/services/public-media-upload.ts`
+  - `server/routes/upload.ts`
+  - `server/routes/media-library.ts`
+
+### WordPress Media API (producción)
+- Requiere **Application Password** del usuario WordPress.
+- Validado en `redespro.app`:
+  - `GET /wp-json/wp/v2/users/me` = 200
+  - `POST /wp-json/wp/v2/media` = 201
+
+### Verificar Estado
+
+```bash
+# Verificar si el servidor está corriendo
+ps aux | grep tsx | grep -v grep
+
+# Verificar puerto
+ss -tlnp | grep 5000
+
+# Testear endpoint de salud
+curl http://localhost:5000/api/health
+```
+
+### Detener Servidor
+
+```bash
+pkill -9 -f "tsx server/index"
+```
 
 ---
 

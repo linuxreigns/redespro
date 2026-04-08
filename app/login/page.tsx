@@ -10,6 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Image from "next/image";
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
 import { Loader2 } from "lucide-react";
 
 export default function LoginPage() {

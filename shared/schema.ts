@@ -5,8 +5,9 @@ export * from "./models/agent-learnings";
 export * from "./models/notifications";
 export * from "./models/media-library";
 export * from "./models/usage-tracking";
+export * from "./models/optimizations";
 export {
-  subscriptions,
+  saasSubscriptions as subscriptions,
   planLimits,
   type Subscription,
   type InsertSubscription,

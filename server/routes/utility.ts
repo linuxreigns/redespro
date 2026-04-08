@@ -13,15 +13,4 @@ export function registerUtilityRoutes(app: Express) {
     });
     res.json({ csrfToken: token });
   });
-
-  // Debug endpoint to check session
-  app.get("/api/debug/session", (req: Request, res: Response) => {
-    res.json({
-      hasSession: !!req.session,
-      sessionId: req.sessionID,
-      hasUser: !!(req.session && req.session.user),
-      user: req.session?.user,
-      cookies: req.cookies,
-    });
-  });
 }

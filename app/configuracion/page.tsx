@@ -1,14 +1,19 @@
 "use client"
 
+
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { Settings, CreditCard, Bell, Shield, Link2, ExternalLink } from "lucide-react"
+import { CreditCard, Bell, Shield, Link2, ExternalLink } from "lucide-react"
 import { useEffect, useState } from "react"
 import Link from "next/link"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 interface SubscriptionData {
   plan: string | null

@@ -1,6 +1,11 @@
 import { AppLayout } from "@/components/app-layout";
 import { MediaLibrary } from "@/components/media-library";
 
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
+
+
 export default function BibliotecaPage() {
   return (
     <AppLayout>

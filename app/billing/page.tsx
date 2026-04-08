@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useState } from "react";
 import { AppLayout } from "@/components/app-layout";
 import { PlanCards } from "@/components/plan-cards";
@@ -7,6 +8,10 @@ import { PlanComparisonTable } from "@/components/plan-comparison-table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePlanFeatures } from "@/hooks/use-plan-features";
 import type { PlanName } from "@/lib/plan-config";
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 export default function BillingPage() {
   const { subscription, planName: currentPlan } = usePlanFeatures();
@@ -18,11 +23,11 @@ export default function BillingPage() {
     // Esto debería construir la URL correcta de tu tienda WooCommerce
     const wooUrl = process.env.NEXT_PUBLIC_WC_STORE_URL || 'https://tu-tienda.com';
     const productIds: Record<PlanName, number> = {
-      emprende: annual ? 3390 : 3387, // Starter Anual | Starter Mensual
-      crece: annual ? 3391 : 3389,     // Pro Anual | Pro Mensual
-      domina: annual ? 3391 : 3389,     // Ajustar según tus productos
+      emprende: annual ? 102 : 101, // Emprende Anual | Emprende Mensual
+      crece: annual ? 104 : 103,     // Crece Anual | Crece Mensual
+      domina: annual ? 106 : 105,    // Domina Anual | Domina Mensual
     };
-    
+
     const productId = productIds[plan];
     window.open(`${wooUrl}/producto/${productId}`, '_blank');
   };

@@ -1,5 +1,6 @@
 "use client";
 
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -11,6 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Image from "next/image";
 import { Loader2 } from "lucide-react";
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 export default function RegisterPage() {
   const router = useRouter();

@@ -1,5 +1,8 @@
 "use client"
 
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"

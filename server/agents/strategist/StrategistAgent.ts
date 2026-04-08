@@ -29,6 +29,8 @@ interface StrategistInput {
   targetAudience?: string;
   brandTone?: string;
   goals?: string[];
+  profileContext?: string;
+  notesOverride?: string;
   existingContentPillars?: ContentPillar[];
   visualStyle?: VisualStyle;
 }
@@ -75,6 +77,8 @@ export class StrategistAgent {
       targetAudience,
       brandTone,
       goals,
+      profileContext,
+      notesOverride,
     } = input;
 
     // Prompt para el agente estratega
@@ -87,7 +91,7 @@ export class StrategistAgent {
       messages: [
         {
           role: "system",
-          content: `Eres un Strategist Agent experto en marketing digital para pequeños negocios en Latinoamérica.
+          content: `Eres un Strategist Agent senior de growth marketing para marcas en Latinoamérica.
 Tu trabajo es analizar el perfil de un negocio y generar una estrategia de contenido completa, accionable y específica.
 
 Debes generar:
@@ -112,12 +116,10 @@ Sé específico, evita generalidades. Cada recomendación debe estar basada en l
       throw new Error("El agente no generó una estrategia válida");
     }
 
-    try {
-      const strategy = JSON.parse(content) as RawStrategyResponse;
-      
-      // Validar y normalizar la estrategia
-      const validatedStrategy = this.validateStrategy(strategy);
+    const strategy = this.parseStrategyResponse(content);
+    const validatedStrategy = this.validateStrategy(strategy);
 
+    try {
       // Guardar el perfil de negocio si no existe
       await businessMemory.upsertProfile(userId, {
         businessName,
@@ -142,7 +144,7 @@ Sé específico, evita generalidades. Cada recomendación debe estar basada en l
         visualGuidelines: validatedStrategy.visualGuidelines,
         hashtagStrategy: validatedStrategy.hashtagStrategy,
         businessProfileId: profile?.id,
-        notes: `Estrategia generada automáticamente para ${businessName}`,
+        notes: notesOverride || `Estrategia generada automáticamente para ${businessName}`,
       });
 
       // Activar la estrategia
@@ -153,8 +155,9 @@ Sé específico, evita generalidades. Cada recomendación debe estar basada en l
         ...validatedStrategy,
       };
     } catch (error) {
-      console.error("Error parsing strategy:", error);
-      throw new Error("Error al procesar la estrategia generada");
+      console.error("Error saving strategy:", error);
+      const reason = error instanceof Error ? error.message : "Error desconocido";
+      throw new Error(`Error al guardar la estrategia generada: ${reason}`);
     }
   }
 
@@ -171,6 +174,7 @@ Sé específico, evita generalidades. Cada recomendación debe estar basada en l
       targetAudience,
       brandTone,
       goals,
+      profileContext,
     } = input;
 
     return `Analiza el siguiente negocio y genera una estrategia de contenido completa:
@@ -183,6 +187,7 @@ Sé específico, evita generalidades. Cada recomendación debe estar basada en l
 ${targetAudience ? `- Audiencia objetivo: ${targetAudience}` : ""}
 ${brandTone ? `- Tono de marca: ${brandTone}` : ""}
 ${goals && goals.length > 0 ? `- Objetivos: ${goals.join(", ")}` : ""}
+${profileContext ? `\n**CONTEXTO ADICIONAL DEL PERFIL ACTIVO:**\n${profileContext}` : ""}
 
 **RESPUESTA REQUERIDA (JSON):**
 {
@@ -225,6 +230,7 @@ ${goals && goals.length > 0 ? `- Objetivos: ${goals.join(", ")}` : ""}
 5. Los ejemplos de posts deben ser concretos y listos para usar
 6. El tono debe alinearse con "${brandTone || "cercano y profesional"}"
 7. Considera los objetivos: ${goals?.join(", ") || "crecimiento y engagement"}
+8. Evita recomendaciones genéricas: la estrategia debe ser vendible a un cliente profesional.
 
 Genera SOLO el JSON, sin texto adicional.`;
   }
@@ -263,27 +269,7 @@ Genera SOLO el JSON, sin texto adicional.`;
    * Valida y normaliza la estrategia recibida de la IA
    */
   private validateStrategy(raw: RawStrategyResponse): Omit<StrategistOutput, "strategyId"> {
-    // Validar pilares
-    if (!raw.pillars || raw.pillars.length < 3) {
-      throw new Error("Se requieren al menos 3 pilares de contenido");
-    }
-
-    const totalPercentage = raw.pillars.reduce((sum, p) => sum + p.targetPercentage, 0);
-    if (Math.abs(totalPercentage - 100) > 5) {
-      // Permitir 5% de margen
-      throw new Error(`Los pilares deben sumar 100%, actualmente suman ${totalPercentage}%`);
-    }
-
-    // Normalizar pilares
-    const pillars: StrategyPillar[] = raw.pillars.map((p, index) => ({
-      id: p.id || `pillar_${index + 1}`,
-      name: p.name,
-      description: p.description,
-      targetPercentage: p.targetPercentage,
-      contentTypes: p.contentTypes || ["post"],
-      topics: p.topics || [],
-      examples: p.examples || [],
-    }));
+    const pillars = this.normalizePillars(raw.pillars);
 
     // Validar horarios
     const timezone = this.getTimezone(raw.bestPostingTimes?.timezone);
@@ -312,6 +298,103 @@ Genera SOLO el JSON, sin texto adicional.`;
       hashtagStrategy,
       summary: raw.summary || "Estrategia de contenido generada exitosamente",
     };
+  }
+
+  /**
+   * Parsea respuesta JSON del modelo tolerando variaciones comunes
+   */
+  private parseStrategyResponse(content: string): RawStrategyResponse {
+    const trimmed = content.trim();
+    const withoutCodeFence = trimmed
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    const firstBrace = withoutCodeFence.indexOf("{");
+    const lastBrace = withoutCodeFence.lastIndexOf("}");
+    const jsonCandidate =
+      firstBrace >= 0 && lastBrace > firstBrace
+        ? withoutCodeFence.slice(firstBrace, lastBrace + 1)
+        : withoutCodeFence;
+
+    try {
+      return JSON.parse(jsonCandidate) as RawStrategyResponse;
+    } catch (error) {
+      console.error("Error parsing strategy response:", error);
+      throw new Error("La IA devolvió una respuesta inválida para la estrategia");
+    }
+  }
+
+  private normalizePillars(rawPillars: RawStrategyResponse["pillars"]): StrategyPillar[] {
+    if (!Array.isArray(rawPillars) || rawPillars.length === 0) {
+      throw new Error("La respuesta de la IA no incluyó pilares de contenido");
+    }
+
+    const cleaned = rawPillars
+      .filter((pillar): pillar is NonNullable<typeof pillar> => !!pillar)
+      .map((pillar, index) => {
+        const parsedPercentage = Number(pillar.targetPercentage);
+        const targetPercentage = Number.isFinite(parsedPercentage) && parsedPercentage > 0 ? parsedPercentage : 0;
+        return {
+          id: pillar.id || `pillar_${index + 1}`,
+          name: (pillar.name || `Pilar ${index + 1}`).trim(),
+          description: (pillar.description || "Pilar estratégico de contenido").trim(),
+          targetPercentage,
+          contentTypes: Array.isArray(pillar.contentTypes) && pillar.contentTypes.length > 0 ? pillar.contentTypes : ["post"],
+          topics: Array.isArray(pillar.topics) ? pillar.topics : [],
+          examples: Array.isArray(pillar.examples) ? pillar.examples : [],
+        };
+      })
+      .filter((pillar) => pillar.name.length > 0);
+
+    const fallbackPillars = [
+      {
+        id: "pillar_fallback_1",
+        name: "Contenido educativo",
+        description: "Publicaciones que enseñan y aportan valor práctico a la audiencia.",
+        targetPercentage: 34,
+        contentTypes: ["reel", "carousel", "post"],
+        topics: [],
+        examples: [],
+      },
+      {
+        id: "pillar_fallback_2",
+        name: "Contenido de confianza",
+        description: "Resultados, testimonios y evidencia para reforzar credibilidad.",
+        targetPercentage: 33,
+        contentTypes: ["post", "story"],
+        topics: [],
+        examples: [],
+      },
+      {
+        id: "pillar_fallback_3",
+        name: "Contenido de conversión",
+        description: "Llamados a la acción y ofertas para generar mensajes o ventas.",
+        targetPercentage: 33,
+        contentTypes: ["story", "reel", "post"],
+        topics: [],
+        examples: [],
+      },
+    ];
+
+    const withMinimumPillars = [...cleaned];
+    for (let i = 0; withMinimumPillars.length < 3; i += 1) {
+      withMinimumPillars.push(fallbackPillars[i]);
+    }
+
+    const total = withMinimumPillars.reduce((sum, pillar) => sum + pillar.targetPercentage, 0);
+    const normalized = withMinimumPillars.map((pillar) => ({
+      ...pillar,
+      targetPercentage: total > 0 ? Math.round((pillar.targetPercentage / total) * 100) : Math.round(100 / withMinimumPillars.length),
+    }));
+
+    const normalizedTotal = normalized.reduce((sum, pillar) => sum + pillar.targetPercentage, 0);
+    if (normalizedTotal !== 100 && normalized.length > 0) {
+      normalized[0].targetPercentage += 100 - normalizedTotal;
+    }
+
+    return normalized;
   }
 
   /**

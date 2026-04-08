@@ -41,16 +41,28 @@ export function usePlanFeatures() {
   const fetchSubscription = useCallback(async () => {
     try {
       const res = await fetch("/api/subscription/me");
-      if (!res.ok) throw new Error("Failed to fetch subscription");
+      if (!res.ok) {
+        // If unauthorized, use default emprende plan
+        if (res.status === 401) {
+          setSubscription(null);
+          setPlanConfig(PLAN_CONFIGS.emprende);
+          setIsLoading(false);
+          return;
+        }
+        throw new Error("Failed to fetch subscription");
+      }
       const data = await res.json();
       setSubscription(data);
-      
+
       // Load plan config
       const config = PLAN_CONFIGS[data.plan as PlanName] || PLAN_CONFIGS.emprende;
       setPlanConfig(config);
-    } catch (err: any) {
-      console.error("Error fetching subscription:", err);
-      setError(err.message);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Unknown error";
+      console.error("Error fetching subscription:", errorMessage);
+      setError(errorMessage);
+      // Fallback to emprende plan on error
+      setPlanConfig(PLAN_CONFIGS.emprende);
     } finally {
       setIsLoading(false);
     }
@@ -60,11 +72,21 @@ export function usePlanFeatures() {
   const fetchUsage = useCallback(async () => {
     try {
       const res = await fetch("/api/subscription/usage");
-      if (!res.ok) throw new Error("Failed to fetch usage");
+      if (!res.ok) {
+        // If unauthorized, set null usage (not logged in)
+        if (res.status === 401) {
+          setUsage(null);
+          return;
+        }
+        throw new Error("Failed to fetch usage");
+      }
       const data = await res.json();
       setUsage(data.usage);
-    } catch (err: any) {
-      console.error("Error fetching usage:", err);
+    } catch (err) {
+      // Silently fail for usage errors (not critical)
+      const errorMessage = err instanceof Error ? err.message : "Unknown error";
+      console.debug("Usage fetch error (expected if not logged in):", errorMessage);
+      setUsage(null);
     }
   }, []);
 

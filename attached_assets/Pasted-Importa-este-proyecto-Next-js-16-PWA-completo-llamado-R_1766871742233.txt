@@ -73,7 +73,7 @@ CARACTERÍSTICAS IMPLEMENTADAS:
    - Toggle mensual/anual
    - FAQs y garantía 60 días
 
-SETUP EN REPLIT:
+SETUP EN HOSTING:
 
 1. Importar proyecto:
    - Sube el ZIP completo
@@ -98,14 +98,14 @@ DEPLOYMENT A VERCEL:
    - Login: vercel login
    - Deploy: vercel --prod
 
-2. Configurar subdominio en linuxreigns.com:
-   
+2. Configurar subdominio en redespro.app:
+
    A. En Vercel Dashboard:
       - Ve a Settings > Domains
-      - Add Domain: app.linuxreigns.com (o redespro.linuxreigns.com)
+      - Add Domain: app.redespro.app (o redespro.app)
       - Copia los DNS records mostrados
 
-   B. En tu DNS provider (donde gestionas linuxreigns.com):
+   B. En tu DNS provider (donde gestionas redespro.app):
       - Agrega CNAME record:
         Name: app (o redespro)
         Value: cname.vercel-dns.com
@@ -118,7 +118,7 @@ DEPLOYMENT A VERCEL:
 3. Variables de entorno en Vercel (para Pagadito):
    - NEXT_PUBLIC_PAGADITO_UID=tu_uid_aqui
    - NEXT_PUBLIC_PAGADITO_WSK=tu_wsk_aqui
-   - NEXT_PUBLIC_APP_URL=https://app.linuxreigns.com
+   - NEXT_PUBLIC_APP_URL=https://app.redespro.app
 
 INTEGRACIÓN PAGADITO:
 
@@ -126,7 +126,7 @@ El proyecto está preconfigurado para Pagadito. Para activar pagos:
 
 1. En app/facturacion/page.tsx, los botones ya tienen la estructura
 2. Agrega las variables de entorno en Vercel
-3. El gateway funcionará automáticamente bajo linuxreigns.com
+3. El gateway funcionará automáticamente bajo redespro.app
 
 Ejemplo de implementación:
 ```javascript

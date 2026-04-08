@@ -175,7 +175,7 @@ export function registerContentPlannerRoutes(app: Express) {
         pillarName: pillar.name,
         title: `Idea basada en ${pillar.name}`,
         description: pillar.examples?.[0] || pillar.description,
-        contentType: pillar.contentTypes?.[0] || "image" as "image",
+        contentType: pillar.contentTypes?.[0] || "image" as const,
         suggestedDay: strategy.bestPostingTimes?.days?.[index % strategy.bestPostingTimes.days.length] || "lunes",
         suggestedHour: strategy.bestPostingTimes?.hours?.[0] || 10,
       }));

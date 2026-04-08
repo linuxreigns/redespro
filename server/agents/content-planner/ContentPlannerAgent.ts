@@ -30,6 +30,8 @@ interface ContentPlanInput {
   pillarId?: string; // filtrar por pilar específico
   contentType?: "reel" | "carousel" | "image" | "story";
   weekStart?: string; // fecha de inicio de semana (ISO string)
+  mode?: "standard" | "viral";
+  profileContext?: string;
 }
 
 interface ContentPlanOutput {
@@ -59,7 +61,7 @@ export class ContentPlannerAgent {
    * Genera ideas de contenido basadas en la estrategia
    */
   async generateContentPlan(input: ContentPlanInput): Promise<ContentPlanOutput> {
-    const { userId, count = 10, pillarId, contentType } = input;
+    const { userId, count = 10, pillarId, contentType, mode = "standard", profileContext } = input;
 
     // Obtener estrategia activa
     const strategy = await strategyMemory.getActiveStrategy(userId);
@@ -90,6 +92,8 @@ export class ContentPlannerAgent {
       pillars: pillarsToUse,
       count,
       contentType,
+      mode,
+      profileContext,
     });
 
     return {
@@ -110,10 +114,12 @@ export class ContentPlannerAgent {
     pillars: StrategyPillar[];
     count: number;
     contentType?: string;
+    mode?: "standard" | "viral";
+    profileContext?: string;
   }): Promise<ContentIdea[]> {
-    const { profile, strategy, pillars, count, contentType } = params;
+    const { profile, strategy, pillars, count, contentType, mode = "standard", profileContext } = params;
 
-    const prompt = this.buildContentPlanPrompt(profile, strategy, pillars, count, contentType);
+    const prompt = this.buildContentPlanPrompt(profile, strategy, pillars, count, contentType, mode, profileContext);
 
     const response = await this.openai.chat.completions.create({
       model: "gpt-4o-mini",
@@ -122,7 +128,7 @@ export class ContentPlannerAgent {
       messages: [
         {
           role: "system",
-          content: `Eres un Content Planner Agent experto en redes sociales para pequeños negocios.
+          content: `Eres un Content Planner Agent senior para marcas en Latinoamérica.
 Tu trabajo es generar ideas de contenido CONCRETAS y LISTAS PARA PRODUCIR.
 
 Cada idea debe incluir:
@@ -134,14 +140,19 @@ Cada idea debe incluir:
 - Call-to-action claro
 - Día y hora óptimos para publicar
 
-Sé específico, evita generalidades. El contenido debe ser producible inmediatamente.`,
+Estándar de calidad:
+- Evita tono infantil, frases vacías y clichés de "motivación genérica".
+- Redacta como marca profesional que vende con claridad.
+- Cada caption debe tener: hook, valor concreto y CTA accionable.
+- No inventes datos verificables (precios, promos, ubicaciones) si no están en el contexto.
+`,
         },
         {
           role: "user",
           content: prompt,
         },
       ],
-      temperature: 0.8,
+      temperature: 0.6,
     });
 
     const content = response.choices[0]?.message?.content;
@@ -166,7 +177,9 @@ Sé específico, evita generalidades. El contenido debe ser producible inmediata
     strategy: ContentStrategy,
     pillars: StrategyPillar[],
     count: number,
-    contentType?: string
+    contentType?: string,
+    mode: "standard" | "viral" = "standard",
+    profileContext?: string
   ): string {
     const days = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
     const hours = strategy.bestPostingTimes?.hours || [10, 14, 19];
@@ -189,6 +202,7 @@ Sé específico, evita generalidades. El contenido debe ser producible inmediata
 ${pillars.map((p, i) => `${i + 1}. **${p.name}** (${p.targetPercentage}%): ${p.description}`).join("\n")}
 
 ${contentType ? `**TIPO DE CONTENIDO REQUERIDO:** ${contentType}` : "**TIPOS DISPONIBLES:** reel, carousel, image, story"}
+${profileContext ? `\n**CONTEXTO ADICIONAL DEL PERFIL ACTIVO:**\n${profileContext}` : ""}
 
 **RESPUESTA REQUERIDA (JSON):**
 {
@@ -218,6 +232,10 @@ ${contentType ? `**TIPO DE CONTENIDO REQUERIDO:** ${contentType}` : "**TIPOS DIS
 6. El visualIdea debe ser concreto y producible
 7. Varía los tipos de contenido (no todos reels, no todos images)
 ${contentType ? `8. TODOS deben ser tipo ${contentType}` : "8. Varía entre reel, carousel, image, story"}
+${mode === "viral" ? `9. Prioriza potencial viral: hooks fuertes en primeras líneas, disparadores de guardados/compartidos, ángulo controversial/curioso con valor real, CTA para comentar y compartir.` : ""}
+${mode === "viral" ? "10. Incluye al menos 1 idea altamente compartible y 1 idea de autoridad por cada 5 ideas." : ""}
+11. Redacción profesional: evita frases escolares y obvias.
+12. Cada idea debe sonar específica para ${profile.businessName}, no para "cualquier negocio".
 
 Genera SOLO el JSON, sin texto adicional.`;
   }

@@ -34,8 +34,8 @@ interface AnalysisResult {
 }
 
 interface SocialData {
-  instagram?: any
-  facebook?: any
+  instagram?: Record<string, any> | null
+  facebook?: Record<string, any> | null
 }
 
 interface UseAIRecommendationsResult {
@@ -44,6 +44,34 @@ interface UseAIRecommendationsResult {
   error: string | null
   generateRecommendations: (socialData: SocialData) => Promise<void>
   applyRecommendation: (rec: AIRecommendation) => Promise<{ success: boolean; postId?: string }>
+}
+
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  const contentType = response.headers.get("content-type") || ""
+
+  if (contentType.includes("application/json")) {
+    const data = await response.json() as {
+      error?: string
+      message?: string
+      details?: Array<{ field?: string; message?: string }>
+    }
+
+    const base = data.message || data.error
+    if (base) {
+      if (Array.isArray(data.details) && data.details.length > 0) {
+        const detailText = data.details
+          .map((d) => d.field ? `${d.field}: ${d.message || "inválido"}` : (d.message || "inválido"))
+          .join(", ")
+        return `${base} (${detailText})`
+      }
+      return base
+    }
+  } else {
+    const text = (await response.text()).trim()
+    if (text) return text
+  }
+
+  return `${fallback} (HTTP ${response.status})`
 }
 
 export function useAIRecommendations(): UseAIRecommendationsResult {
@@ -61,41 +89,38 @@ export function useAIRecommendations(): UseAIRecommendationsResult {
     setError(null)
 
     try {
+      // IMPORTANT: /api/ai/analyze-insights expects a compact schema:
+      // instagram/facebook => { engagement, reach, impressions, followers }
       const instagramMetrics = socialData.instagram ? {
-        followers: socialData.instagram.followers,
-        followersChange: socialData.instagram.followersGrowth || 0,
-        reach: socialData.instagram.reach,
-        reachGrowth: socialData.instagram.reachGrowth || 0,
-        impressions: socialData.instagram.impressions,
-        profileViews: socialData.instagram.profileViews,
-        websiteClicks: socialData.instagram.websiteClicks,
-        engagementRate: socialData.instagram.engagementRate,
-        totalLikes: socialData.instagram.totalLikes,
-        totalComments: socialData.instagram.totalComments,
-        totalShares: socialData.instagram.totalShares || 0,
-        totalSaved: socialData.instagram.totalSaved || 0,
-        storyMetrics: socialData.instagram.storyMetrics,
-        contentTypeBreakdown: socialData.instagram.contentTypeBreakdown,
-        hourlyEngagement: socialData.instagram.hourlyEngagement,
-        dayOfWeekEngagement: socialData.instagram.dayOfWeekEngagement,
+        engagement: Number(socialData.instagram.engagementRate || 0),
+        reach: Number(socialData.instagram.reach || 0),
+        impressions: Number(socialData.instagram.impressions || 0),
+        followers: Number(socialData.instagram.followers || 0),
       } : null
 
       const facebookMetrics = socialData.facebook ? {
-        pageFollowers: socialData.facebook.pageFollowers,
-        pageLikes: socialData.facebook.pageLikes,
-        pageImpressions: socialData.facebook.pageImpressions,
-        postEngagements: socialData.facebook.postEngagements,
-        websiteClicks: socialData.facebook.websiteClicks || 0,
-        netFansGrowth: socialData.facebook.netFansGrowth || 0,
-        videoViews: socialData.facebook.videoViews || 0,
-        videoViewTime: socialData.facebook.videoViewTime || 0,
-        hourlyEngagement: socialData.facebook.hourlyEngagement,
-        dayOfWeekEngagement: socialData.facebook.dayOfWeekEngagement,
+        engagement: Number(socialData.facebook.postEngagements || 0),
+        reach: Number(socialData.facebook.pageReach || socialData.facebook.pageImpressions || 0),
+        impressions: Number(socialData.facebook.pageImpressions || 0),
+        followers: Number(socialData.facebook.pageFollowers || 0),
       } : null
 
-      const onboardingData = typeof window !== 'undefined' 
-        ? JSON.parse(localStorage.getItem("onboardingData") || "{}") 
+      const onboardingData = typeof window !== "undefined"
+        ? JSON.parse(localStorage.getItem("onboardingData") || "{}")
         : {}
+      const profile = onboardingData?.businessProfile || {}
+      const businessType =
+        profile?.businessType ||
+        onboardingData?.businessType ||
+        "general"
+      const businessDescription =
+        profile?.businessDescription ||
+        onboardingData?.businessDescription ||
+        "Negocio local enfocado en crecer en redes sociales."
+      const goalsValue = Array.isArray(profile?.goals)
+        ? profile.goals.join(", ")
+        : (profile?.objective || onboardingData?.objective || "")
+      const city = profile?.city || onboardingData?.city || undefined
 
       const response = await csrfFetch("/api/ai/analyze-insights", {
         method: "POST",
@@ -103,21 +128,23 @@ export function useAIRecommendations(): UseAIRecommendationsResult {
         body: JSON.stringify({
           instagram: instagramMetrics,
           facebook: facebookMetrics,
-          businessType: onboardingData.businessType || "",
-          businessDescription: onboardingData.businessDescription || "",
-          goals: onboardingData.goals || [],
+          businessType,
+          businessDescription,
+          goals: goalsValue || undefined,
+          city,
         }),
       })
 
       if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || "Error al generar recomendaciones")
+        const message = await readErrorMessage(response, "Error al generar recomendaciones")
+        throw new Error(message)
       }
 
       const data = await response.json()
       setAnalysis(data)
-    } catch (err: any) {
-      setError(err.message || "Error al generar recomendaciones")
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Error al generar recomendaciones";
+      setError(errorMessage);
     } finally {
       setIsGenerating(false)
     }

@@ -1,6 +1,6 @@
 import { db } from "../db";
 import { userMediaLibrary, mediaCollections, type MediaFilters, type MediaFileType } from "../../shared/models/media-library";
-import { eq, and, desc, asc, sql, like, or } from "drizzle-orm";
+import { eq, and, desc, asc, sql, like, or, isNull } from "drizzle-orm";
 import OpenAI from "openai";
 
 /**
@@ -83,7 +83,12 @@ export class MediaLibraryService {
     const conditions = [eq(userMediaLibrary.userId, userId)];
 
     if (!isArchived) {
-      conditions.push(eq(userMediaLibrary.isArchived, false));
+      conditions.push(
+        or(
+          eq(userMediaLibrary.isArchived, false),
+          isNull(userMediaLibrary.isArchived)
+        )!
+      );
     }
 
     if (fileType) {
@@ -101,7 +106,16 @@ export class MediaLibraryService {
     }
 
     if (isFavorite !== undefined) {
-      conditions.push(eq(userMediaLibrary.isFavorite, isFavorite));
+      if (isFavorite) {
+        conditions.push(eq(userMediaLibrary.isFavorite, true));
+      } else {
+        conditions.push(
+          or(
+            eq(userMediaLibrary.isFavorite, false),
+            isNull(userMediaLibrary.isFavorite)
+          )!
+        );
+      }
     }
 
     if (tags && tags.length > 0) {

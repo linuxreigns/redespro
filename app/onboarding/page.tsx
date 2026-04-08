@@ -1,5 +1,6 @@
 "use client"
 
+
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useOnboarding } from "@/lib/onboarding-context"
@@ -16,6 +17,10 @@ import { Progress } from "@/components/ui/progress"
 import { Sparkles, CheckCircle2, Upload, ImageIcon, Award, Target } from "lucide-react"
 import { cn } from "@/lib/utils"
 import Image from "next/image"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 export default function OnboardingPage() {
   const router = useRouter()

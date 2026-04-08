@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import crypto from "crypto";
 import { db } from "../db";
-import { users, wooSubscriptions as subscriptions, webhookEvents, PLAN_MAP } from "../../shared/models/auth";
+import { users, wooSubscriptions as subscriptions, webhookEvents, PLAN_MAP, type PlanType } from "../../shared/models/auth";
 import { eq, or } from "drizzle-orm";
 
 const WC_WEBHOOK_SECRET = process.env.WC_WEBHOOK_SECRET;
@@ -95,7 +95,7 @@ async function findOrCreateUser(order: WooCommerceOrder): Promise<string | null>
     return null;
   }
 
-  let existingUser = await db.select().from(users).where(
+  const existingUser = await db.select().from(users).where(
     or(
       eq(users.email, email),
       eq(users.wooCustomerId, order.customer_id)
@@ -122,23 +122,22 @@ async function findOrCreateUser(order: WooCommerceOrder): Promise<string | null>
 }
 
 async function processOrderUpdate(order: WooCommerceOrder): Promise<void> {
-  const productItem = order.line_items.find(item => 
+  const productItem = order.line_items.find(item =>
     Object.keys(PLAN_MAP).map(Number).includes(item.product_id)
   );
 
   if (!productItem) {
-    console.log("No subscription product found in order", order.id);
     return;
   }
 
   const planConfig = PLAN_MAP[productItem.product_id as keyof typeof PLAN_MAP];
   if (!planConfig) {
-    console.log("Unknown product ID:", productItem.product_id);
+    console.error(`Unknown product ID: ${productItem.product_id}`);
     return;
   }
 
   const subscriptionStatus = mapOrderStatusToSubscriptionStatus(order.status);
-  
+
   const existingSubscription = await db.select()
     .from(subscriptions)
     .where(eq(subscriptions.wooOrderId, order.id))
@@ -164,8 +163,6 @@ async function processOrderUpdate(order: WooCommerceOrder): Promise<void> {
     await db.update(subscriptions)
       .set(updateData)
       .where(eq(subscriptions.id, existingSubscription[0].id));
-    
-    console.log(`Updated subscription ${existingSubscription[0].id} to status ${subscriptionStatus} for order ${order.id}`);
   } else {
     if (order.status !== "completed" && order.status !== "processing") {
       console.log(`Skipping new subscription creation for non-paid order ${order.id} with status ${order.status}`);
@@ -185,17 +182,20 @@ async function processOrderUpdate(order: WooCommerceOrder): Promise<void> {
       userId,
       wooOrderId: order.id,
       wooCustomerId: order.customer_id,
-      plan: planConfig.plan as "starter" | "pro",
+      plan: planConfig.plan as PlanType,
       interval: planConfig.interval as "monthly" | "annual",
       status: subscriptionStatus,
       priceAmount: Math.round(parseFloat(order.total) * 100),
       currency: order.currency,
       currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
-      metadata: { productId: productItem.product_id, productName: productItem.name },
+      metadata: { 
+        productId: productItem.product_id, 
+        productName: productItem.name,
+        planName: planConfig.name,
+        price: planConfig.price,
+      },
     }).returning();
-
-    console.log(`Created subscription ${newSubscription?.id} for order ${order.id}`);
   }
 }
 
@@ -234,7 +234,6 @@ export async function handleWooCommerceWebhook(req: Request, res: Response): Pro
     if (deliveryId) {
       const alreadyProcessed = await checkIdempotency(deliveryId);
       if (alreadyProcessed) {
-        console.log(`Webhook ${deliveryId} already processed, skipping`);
         res.status(200).json({ message: "Already processed" });
         return;
       }

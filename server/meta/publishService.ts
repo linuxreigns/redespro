@@ -306,7 +306,8 @@ export async function publishToInstagram(
 export async function publishToFacebook(
   userId: string,
   message: string,
-  imageUrl?: string
+  imageUrl?: string,
+  options?: { allowTextFallback?: boolean }
 ): Promise<PublishResult> {
   try {
     const [connection] = await db
@@ -356,14 +357,14 @@ export async function publishToFacebook(
       return { success: true, postId: photoData.id || photoData.post_id };
     }
 
-    // Fallback: si la URL de media no es válida/pública, publica al menos el texto.
+    // Fallback opcional: si la URL de media no es válida/pública, publica al menos el texto.
     const photoError = normalizeMetaError(String(photoData.error.message || ""));
     const photoErrorLower = photoError.toLowerCase();
     const shouldFallbackToText =
       photoErrorLower.includes("url pública válida") ||
       photoErrorLower.includes("imagen no tiene una url pública");
 
-    if (shouldFallbackToText) {
+    if (shouldFallbackToText && options?.allowTextFallback !== false) {
       const textResult = await publishTextOnly();
       if (textResult.success) {
         return {
@@ -431,18 +432,31 @@ export async function publishScheduledPost(postId: string, userId?: string): Pro
 
     if (post.platform === "facebook" || post.platform === "both") {
       if (hasInvalidMedia) {
-        // Si la imagen no es pública, igual intentamos publicar solo texto en Facebook.
-        results.facebook = await publishToFacebook(post.userId, post.content, undefined);
-        if (results.facebook.success) {
-          results.facebook.error = "La imagen no era pública y se publicó solo texto en Facebook.";
+        if (post.platform === "both") {
+          // Evitar publicación parcial inesperada cuando el usuario pidió ambas redes.
+          results.facebook = {
+            success: false,
+            error: "Post en ambas redes cancelado: la imagen no es pública/válida para Meta.",
+          };
         } else {
-          results.facebook.error =
-            results.facebook.error ||
-            "No se pudo publicar en Facebook sin imagen.";
+          // Si la imagen no es pública, igual intentamos publicar solo texto en Facebook.
+          results.facebook = await publishToFacebook(post.userId, post.content, undefined);
+          if (results.facebook.success) {
+            results.facebook.error = "La imagen no era pública y se publicó solo texto en Facebook.";
+          } else {
+            results.facebook.error =
+              results.facebook.error ||
+              "No se pudo publicar en Facebook sin imagen.";
+          }
         }
       } else {
       // Facebook only uses first image for now
-        results.facebook = await publishToFacebook(post.userId, post.content, firstImageUrl);
+        results.facebook = await publishToFacebook(
+          post.userId,
+          post.content,
+          firstImageUrl,
+          { allowTextFallback: post.platform !== "both" }
+        );
       }
     }
 

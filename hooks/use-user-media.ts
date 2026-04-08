@@ -17,10 +17,22 @@ export function useUserMedia() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/user/media", { credentials: "include" })
+      const res = await fetch("/api/media-library?sortBy=createdAt&sortOrder=desc", {
+        credentials: "include",
+        cache: "no-store",
+      })
       if (res.ok) {
         const data = await res.json()
-        setFiles(data.files || [])
+        const mapped = Array.isArray(data.files)
+          ? data.files.map((file: any) => ({
+              name: file.originalName || file.fileName || "archivo",
+              url: file.fileUrl,
+              size: file.fileSize || 0,
+              contentType: file.mimeType || file.fileType || "",
+              updatedAt: file.updatedAt || file.createdAt || new Date().toISOString(),
+            }))
+          : []
+        setFiles(mapped)
       } else {
         setError("Error al cargar imágenes")
       }

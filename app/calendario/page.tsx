@@ -1,11 +1,14 @@
 "use client"
 
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Instagram, Facebook, Edit, Trash2, Send, Clock, Plus, Loader2, AlertCircle, RefreshCw, ChevronLeft, ChevronRight, Sparkles } from "lucide-react"
+import { Instagram, Facebook, Edit, Trash2, Send, Plus, Loader2, AlertCircle, RefreshCw, ChevronLeft, ChevronRight, Sparkles } from "lucide-react"
 import { useState, useMemo } from "react"
 import {
   Dialog,
@@ -250,17 +253,19 @@ export default function CalendarioPage() {
                     <Card 
                       key={index} 
                       className={cn(
-                        "min-w-[140px] flex-shrink-0 snap-center cursor-pointer transition-colors hover:bg-muted/50",
+                        "min-w-[124px] flex-shrink-0 snap-center cursor-pointer transition-colors hover:bg-muted/50",
                         "md:min-w-0 md:min-h-[180px]",
                         isToday && "ring-2 ring-primary"
                       )}
                       onClick={() => setSelectedDay(date)}
                     >
-                      <CardHeader className="p-3 pb-2 md:p-2 md:pb-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-muted-foreground md:text-xs md:font-medium">{weekDays[index]}</span>
+                      <CardHeader className="p-2.5 pb-1.5 md:p-2 md:pb-1">
+                        <div className="flex flex-col items-center gap-0.5 text-center">
+                          <span className="text-sm font-semibold text-muted-foreground md:text-xs md:font-medium">
+                            {weekDays[index]}
+                          </span>
                           <span className={cn(
-                            "text-lg font-bold md:text-sm",
+                            "text-lg font-bold leading-none md:text-sm",
                             isToday && "text-primary"
                           )}>
                             {format(date, "d")}
@@ -270,7 +275,7 @@ export default function CalendarioPage() {
                           {format(date, "MMM", { locale: es })}
                         </p>
                       </CardHeader>
-                      <CardContent className="p-3 pt-0 space-y-2 md:p-2 md:pt-0 md:space-y-1">
+                      <CardContent className="p-2.5 pt-0 space-y-1.5 md:p-2 md:pt-0 md:space-y-1">
                         {dayPosts.length === 0 && (
                           <p className="text-xs text-muted-foreground text-center py-3 md:py-4">Sin posts</p>
                         )}
@@ -486,7 +491,7 @@ export default function CalendarioPage() {
               </DialogHeader>
               <ContentIdeaGenerator
                 weekStart={weekDates[0]}
-                onIdeaSelected={(idea, date) => {
+                onIdeaSelected={(idea, _date) => {
                   setShowIdeaGenerator(false);
                   // Aquí se podría abrir el CreatePostDialog con los datos prellenados
                   toast({

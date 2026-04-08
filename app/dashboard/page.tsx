@@ -1,10 +1,12 @@
 "use client"
 
+
+import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { TrendingUp, TrendingDown, Minus, MessageCircle, Phone, Eye, Users, Heart, RefreshCw, AlertCircle, Instagram, Facebook, Loader2, Globe, MapPin, BarChart3, Clock, Calendar, Target, Zap, ThumbsUp, Share2, Bookmark, Play, MousePointer, Mail, Navigation, Image as ImageIcon, Video, Layers, Sparkles } from "lucide-react"
+import { TrendingUp, TrendingDown, MessageCircle, Phone, Eye, Users, Heart, RefreshCw, AlertCircle, Instagram, Facebook, Loader2, Globe, MapPin, BarChart3, Clock, Calendar, Target, Zap, ThumbsUp, Share2, Bookmark, Play, MousePointer, Mail, Navigation, Image as ImageIcon, Video, Layers, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -14,21 +16,65 @@ import { useSocialInsights } from "@/hooks/use-social-insights"
 import { useAIAnalysis } from "@/hooks/use-ai-analysis"
 import { useMetricsHistory } from "@/hooks/use-metrics-history"
 import { useStrategy } from "@/hooks/use-strategy"
-import { usePerformanceAnalyst } from "@/hooks/use-performance-analyst"
 import { useOnboarding } from "@/lib/onboarding-context"
 import { StrategyWidget, NoStrategyWidget, NextActionWidget } from "@/components/strategy-widgets"
 import { PerformanceInsights } from "@/components/performance-insights"
 import { PlanWidgets } from "@/components/plan-specific-widgets"
+import { AgentCommandCenter } from "@/components/agent-command-center"
 import Link from "next/link"
-import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from "recharts"
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts"
+import { toast } from "sonner"
+import { csrfFetch } from "@/hooks/use-csrf"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 const CHART_COLORS = ["#8b5cf6", "#06b6d4", "#10b981", "#f59e0b", "#ef4444", "#ec4899"]
+
+interface AutomationStatusData {
+  plan: string
+  usage: {
+    postsThisMonth: number
+    remainingPosts: number | null
+  }
+  defaults: {
+    postsPerRun: number
+    maxScheduleDays: number
+    mode: string
+  }
+  readiness: {
+    hasActiveStrategy: boolean
+    hasConnectedAccounts: boolean
+    activeProfile: { pageName: string } | null
+  }
+}
+
+interface AutomationRunResult {
+  generatedIdeas: number
+  createdPosts: number
+  skipped: number
+}
+
+interface ActiveProfileContextResponse {
+  activeProfile?: {
+    platform: "facebook" | "instagram"
+    pageId: string
+    pageName: string
+  }
+  context?: {
+    businessType?: string
+    businessDescription?: string
+    goals?: string[]
+    brandTone?: string
+  }
+}
 
 export default function DashboardPage() {
   const {
     data: socialData,
     isLoading,
-    error,
+    error: _error,
     refetch,
     totalFollowers,
     totalEngagement,
@@ -43,18 +89,172 @@ export default function DashboardPage() {
   const { history, isLoading: historyLoading, saveSnapshot, isSaving } = useMetricsHistory(30)
   const { data: onboardingData } = useOnboarding()
   const { strategy, profile, isLoading: strategyLoading, generateStrategy, hasActiveStrategy } = useStrategy()
+  const [automationStatus, setAutomationStatus] = useState<AutomationStatusData | null>(null)
+  const [automationLoading, setAutomationLoading] = useState(false)
+  const [automationRunning, setAutomationRunning] = useState(false)
+  const [automationResult, setAutomationResult] = useState<AutomationRunResult | null>(null)
+  const canRunAutopilot = !!automationStatus?.readiness?.hasActiveStrategy && !!automationStatus?.readiness?.hasConnectedAccounts
+
+  const getActiveProfileContext = async (): Promise<ActiveProfileContextResponse | null> => {
+    try {
+      const response = await fetch(`/api/profile-context/active?_ts=${Date.now()}`, {
+        credentials: "include",
+        cache: "no-store",
+      })
+      if (!response.ok) return null
+      return (await response.json()) as ActiveProfileContextResponse
+    } catch {
+      return null
+    }
+  }
+
+  const fetchAutomationStatus = async () => {
+    try {
+      setAutomationLoading(true)
+      const res = await fetch(`/api/agents/automation/status?_ts=${Date.now()}`, {
+        credentials: "include",
+        cache: "no-store",
+      })
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null)
+        const backendMessage = payload?.message || payload?.error
+
+        if (res.status === 404) {
+          setAutomationStatus(null)
+          console.warn("[Autopiloto] Ruta no encontrada. Reinicia el servidor para cargar /api/agents/automation/status")
+          toast.error("Autopiloto no disponible (ruta no cargada). Reinicia el servidor.")
+          return
+        }
+
+        if (res.status === 401) {
+          setAutomationStatus(null)
+          return
+        }
+
+        throw new Error(backendMessage || `No se pudo obtener estado del autopiloto (HTTP ${res.status})`)
+      }
+      const data = await res.json()
+      setAutomationStatus(data)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Error cargando estado del autopiloto"
+      console.error("Automation status error:", error)
+      toast.error(message)
+      setAutomationStatus(null)
+    } finally {
+      setAutomationLoading(false)
+    }
+  }
+
+  const handleRunViralAutopilot = async () => {
+    try {
+      setAutomationRunning(true)
+      const requestedCount = automationStatus?.defaults?.postsPerRun || 3
+      const res = await csrfFetch("/api/agents/automation/run", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          requestedCount,
+          platform: "both",
+          autoSchedule: true,
+        }),
+      })
+
+      const data = await res.json().catch(() => null)
+      if (!res.ok) {
+        throw new Error(data?.message || data?.error || "No se pudo ejecutar el autopiloto")
+      }
+
+      setAutomationResult({
+        generatedIdeas: data.generatedIdeas || 0,
+        createdPosts: data.createdPosts || 0,
+        skipped: data.skipped || 0,
+      })
+
+      toast.success(`Autopiloto ejecutado: ${data.createdPosts || 0} posts creados`)
+      await fetchAutomationStatus()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Error ejecutando autopiloto"
+      toast.error(message)
+    } finally {
+      setAutomationRunning(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!isLoading) {
+      void fetchAutomationStatus()
+    }
+  }, [isLoading])
+
+  const handleGenerateStrategy = async () => {
+    try {
+      const activeContext = await getActiveProfileContext()
+      const ctx = activeContext?.context
+      const activePageName = activeContext?.activeProfile?.pageName
+      const onboardingProfile = onboardingData?.businessProfile
+
+      await generateStrategy({
+        businessName: activePageName || profile?.businessName || onboardingData?.businessName || "Mi Negocio",
+        businessType: ctx?.businessType?.trim() || profile?.businessType || onboardingProfile?.businessType || "general",
+        businessDescription:
+          ctx?.businessDescription?.trim() ||
+          profile?.businessDescription ||
+          onboardingProfile?.businessDescription ||
+          (activePageName ? `Negocio asociado a la página ${activePageName}.` : ""),
+        city: profile?.city || onboardingProfile?.city || "",
+        brandTone: ctx?.brandTone?.trim() || profile?.brandTone || onboardingData?.brandRules?.tone,
+      })
+      toast.success("Estrategia generada exitosamente")
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Error al generar estrategia"
+      toast.error(message)
+      console.error("Error generating strategy:", err)
+    }
+  }
 
   const handleAIAnalysis = async () => {
     if (!socialData) return
     try {
+      const activeContext = await getActiveProfileContext()
+      const ctx = activeContext?.context
+      const activePageName = activeContext?.activeProfile?.pageName
+      const onboardingProfile = onboardingData?.businessProfile
+
+      const instagram = socialData.instagram
+        ? {
+            engagement: socialData.instagram.engagementRate || 0,
+            reach: socialData.instagram.reach || 0,
+            impressions: socialData.instagram.impressions || 0,
+            followers: socialData.instagram.followers || 0,
+          }
+        : null
+
+      const facebook = socialData.facebook
+        ? {
+            engagement: socialData.facebook.postEngagements || 0,
+            reach: socialData.facebook.pageReach || 0,
+            impressions: socialData.facebook.pageImpressions || 0,
+            followers: socialData.facebook.pageFollowers || 0,
+          }
+        : null
+
       await analyzeInsights({
-        instagram: socialData.instagram as Record<string, unknown> | null,
-        facebook: socialData.facebook as Record<string, unknown> | null,
-        businessType: onboardingData?.businessProfile?.businessType,
-        businessDescription: onboardingData?.businessProfile?.businessDescription,
-        city: onboardingData?.businessProfile?.city,
+        instagram,
+        facebook,
+        businessType: ctx?.businessType?.trim() || profile?.businessType || onboardingProfile?.businessType || "general",
+        businessDescription:
+          ctx?.businessDescription?.trim() ||
+          profile?.businessDescription ||
+          onboardingProfile?.businessDescription ||
+          (activePageName ? `Negocio asociado a la página ${activePageName}.` : "Negocio local enfocado en crecimiento en redes sociales."),
+        city: profile?.city || onboardingProfile?.city,
       })
+      toast.success("Análisis IA generado")
     } catch (err) {
+      const message = err instanceof Error ? err.message : "Error al analizar métricas"
+      toast.error(message)
       console.error("AI analysis error:", err)
     }
   }
@@ -289,19 +489,7 @@ export default function DashboardPage() {
 
               {/* Widget de estrategia para usuarios nuevos */}
               <NoStrategyWidget
-                onGenerate={async () => {
-                  try {
-                    await generateStrategy({
-                      businessName: profile?.businessName || onboardingData?.businessName || "Mi Negocio",
-                      businessType: onboardingData?.businessProfile?.businessType || "general",
-                      businessDescription: onboardingData?.businessProfile?.businessDescription || "",
-                      city: onboardingData?.businessProfile?.city || "",
-                      brandTone: onboardingData?.brandRules?.tone,
-                    });
-                  } catch (err) {
-                    console.error("Error generating strategy:", err);
-                  }
-                }}
+                onGenerate={handleGenerateStrategy}
                 isLoading={strategyLoading}
               />
             </div>
@@ -316,23 +504,60 @@ export default function DashboardPage() {
 
           {!isLoading && hasConnectedAccounts && (
             <>
+              {(socialData?.instagramError || socialData?.facebookError) && (
+                <Card className="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40">
+                  <CardContent className="pt-6">
+                    <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                      Hay perfiles desalineados entre redes
+                    </p>
+                    {socialData?.instagramError && (
+                      <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
+                        Instagram: {socialData.instagramError}
+                      </p>
+                    )}
+                    {socialData?.facebookError && (
+                      <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
+                        Facebook: {socialData.facebookError}
+                      </p>
+                    )}
+                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-2">
+                      Ve a <Link href="/conectar-redes" className="underline">Conectar Redes</Link> y selecciona la misma página en Facebook e Instagram.
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+
+              <AgentCommandCenter
+                hasActiveStrategy={hasActiveStrategy}
+                strategyLoading={strategyLoading}
+                onGenerateStrategy={handleGenerateStrategy}
+                hasConnectedAccounts={hasConnectedAccounts}
+                automationLoading={automationLoading}
+                automationRunning={automationRunning}
+                canRunAutopilot={canRunAutopilot}
+                onRunAutopilot={handleRunViralAutopilot}
+                automationPlan={automationStatus?.plan}
+                activeProfileName={automationStatus?.readiness?.activeProfile?.pageName || socialData?.activeProfile?.pageName || null}
+              />
+
+              {automationResult && (
+                <Card className="border-primary/20">
+                  <CardContent className="pt-6 text-sm">
+                    <p className="font-medium mb-1">Última ejecución de Autopiloto</p>
+                    <div className="grid gap-1 sm:grid-cols-3">
+                      <p>Ideas generadas: <span className="font-semibold">{automationResult.generatedIdeas}</span></p>
+                      <p>Posts creados: <span className="font-semibold">{automationResult.createdPosts}</span></p>
+                      <p>Omitidos: <span className="font-semibold">{automationResult.skipped}</span></p>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
               {/* Widgets de Estrategia AaaS */}
               <div className="grid gap-4 md:grid-cols-2">
                 {!hasActiveStrategy ? (
                   <NoStrategyWidget
-                    onGenerate={async () => {
-                      try {
-                        await generateStrategy({
-                          businessName: profile?.businessName || onboardingData?.businessName || "Mi Negocio",
-                          businessType: onboardingData?.businessProfile?.businessType || "general",
-                          businessDescription: onboardingData?.businessProfile?.businessDescription || "",
-                          city: onboardingData?.businessProfile?.city || "",
-                          brandTone: onboardingData?.brandRules?.tone,
-                        });
-                      } catch (err) {
-                        console.error("Error generating strategy:", err);
-                      }
-                    }}
+                    onGenerate={handleGenerateStrategy}
                     isLoading={strategyLoading}
                   />
                 ) : strategy ? (

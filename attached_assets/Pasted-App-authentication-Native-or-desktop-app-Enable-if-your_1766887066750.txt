@@ -3,7 +3,7 @@ App authentication
 Native or desktop app?
 Enable if your app is a native or desktop app
 Authorize callback URL
-https://redespro.linuxreigns.com/api/auth/instagram/callback
+https://redespro.app/api/auth/instagram/callback
 Download User Identifiers
 Download Files
 ​

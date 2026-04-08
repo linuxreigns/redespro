@@ -5,7 +5,16 @@ interface ImageGenerationRequest {
   businessType: string;
   businessDescription: string;
   postContent?: string;
-  style?: "professional" | "casual" | "artistic" | "minimalist";
+  style?: "professional" | "casual" | "artistic" | "minimalist" | "viral";
+  objective?: string;
+  targetAudience?: string;
+  brandTone?: string;
+  pageName?: string;
+  colorVibe?: "vibrante" | "pastel" | "premium" | "neon";
+  mood?: "alegre" | "inspirador" | "urgente" | "confiable";
+  allowTextOverlay?: boolean;
+  includeLogo?: boolean;
+  logoText?: string;
   size?: "1024x1024" | "1024x1792" | "1792x1024";
 }
 
@@ -27,33 +36,99 @@ function getOpenAIClient(): OpenAI {
 }
 
 function buildImagePrompt(request: ImageGenerationRequest): string {
-  const { businessType, businessDescription, postContent, style = "professional" } = request;
+  const {
+    businessType,
+    businessDescription,
+    postContent,
+    style = "viral",
+    objective,
+    targetAudience,
+    brandTone,
+    pageName,
+    colorVibe = "vibrante",
+    mood = "alegre",
+    allowTextOverlay = true,
+    includeLogo = true,
+    logoText,
+  } = request;
 
   const styleDescriptions: Record<string, string> = {
-    professional: "editorial magazine quality, Canon 5D Mark IV, 50mm f/1.8 lens, shallow depth of field",
-    casual: "candid lifestyle shot, natural window light, iPhone 15 Pro quality, authentic moment",
-    artistic: "creative composition, golden hour lighting, Hasselblad medium format look",
-    minimalist: "clean product photography, soft box lighting, white seamless background",
+    professional: "premium commercial photography, clean hierarchy, polished details, high-end brand aesthetic",
+    casual: "authentic lifestyle capture, natural light, human warmth, spontaneous social media feel",
+    artistic: "bold art direction, dramatic composition, cinematic lighting, expressive color grading",
+    minimalist: "clean composition, negative space, sharp focal point, elegant and modern look",
+    viral: "high stopping power visual, contrast-rich composition, emotionally charged scene, thumb-stopping first impression",
   };
 
   const styleDesc = styleDescriptions[style];
+  const paletteByVibe: Record<string, string> = {
+    vibrante: "electric cyan, warm yellow, coral, vivid magenta, energetic contrast",
+    pastel: "soft peach, mint, sky blue, lavender, clean low-contrast harmony",
+    premium: "deep navy, gold accents, ivory highlights, polished contrast",
+    neon: "neon blue, hot pink, purple gradients, high contrast glow",
+  };
+  const moodDirection: Record<string, string> = {
+    alegre: "joyful energy, optimistic expressions, positive momentum",
+    inspirador: "aspirational emotion, confidence, transformation and progress",
+    urgente: "high urgency, dynamic composition, action-first framing",
+    confiable: "credibility, clarity, clean structure and trustworthy feel",
+  };
+  const palette = paletteByVibe[colorVibe] || paletteByVibe.vibrante;
+  const moodLine = moodDirection[mood] || moodDirection.alegre;
+  const headlineSeed = (postContent || "").replace(/\s+/g, " ").trim();
+  const safeHeadline = headlineSeed ? headlineSeed.slice(0, 90) : "";
+  const logoLabel = (logoText || pageName || businessType).trim();
+  const normalizedObjective = (objective || "").toLowerCase();
+  const objectiveLine =
+    normalizedObjective.includes("venta") || normalizedObjective.includes("sales")
+      ? "Primary objective: drive purchase intent and immediate action."
+      : normalizedObjective.includes("visita")
+      ? "Primary objective: drive profile/site visits with clear curiosity trigger."
+      : normalizedObjective.includes("mensaje")
+      ? "Primary objective: trigger direct messages and conversations."
+      : "Primary objective: maximize engagement and shareability.";
 
-  // Build a prompt that sounds like a real photography brief, not AI instructions
-  let prompt = `Professional photograph for ${businessType}: ${businessDescription}. `;
-  
-  // Add specific photography context based on business type
+  const audienceLine = targetAudience?.trim()
+    ? `Target audience: ${targetAudience.trim()}.`
+    : "Target audience: Spanish-speaking social media users interested in practical value and relatable content.";
+
+  const toneLine = brandTone?.trim()
+    ? `Brand tone: ${brandTone.trim()}.`
+    : "Brand tone: confident, modern, trustworthy, energetic.";
+
+  let prompt = `Create a premium social media creative for brand "${pageName || businessType}". `;
+  prompt += `Business type: ${businessType}. Business context: ${businessDescription}. `;
+  prompt += `${objectiveLine} ${audienceLine} ${toneLine} `;
+  prompt += `Visual direction: ${styleDesc}. `;
+  prompt += `Color palette: ${palette}. Mood: ${moodLine}. `;
+
   const businessContexts: Record<string, string> = {
-    restaurante: "appetizing food photography with steam rising, fresh ingredients visible, wooden table setting",
-    restaurant: "appetizing food photography with steam rising, fresh ingredients visible, wooden table setting",
-    cafe: "cozy coffee shop atmosphere, latte art, warm ambient lighting, rustic decor",
-    cafetería: "cozy coffee shop atmosphere, latte art, warm ambient lighting, rustic decor",
-    tienda: "attractive product display, lifestyle context, customer browsing",
-    retail: "attractive product display, lifestyle context, customer browsing",
-    belleza: "beauty salon interior, happy client, professional stylist at work",
-    beauty: "beauty salon interior, happy client, professional stylist at work",
-    fitness: "gym environment, athletic person mid-workout, motivational energy",
-    gimnasio: "gym environment, athletic person mid-workout, motivational energy",
-    default: "authentic business scene, real customers, everyday moment captured"
+    restaurante:
+      "Scene: irresistible hero shot of food with texture detail, steam, layered depth, and appetizing close foreground.",
+    restaurant:
+      "Scene: irresistible hero shot of food with texture detail, steam, layered depth, and appetizing close foreground.",
+    cafe:
+      "Scene: cozy coffee ritual moment with premium latte art, warm atmosphere, inviting hands-on interaction.",
+    cafetería:
+      "Scene: cozy coffee ritual moment with premium latte art, warm atmosphere, inviting hands-on interaction.",
+    tienda:
+      "Scene: high-conversion product showcase in real lifestyle context, clear focal product, believable customer moment.",
+    retail:
+      "Scene: high-conversion product showcase in real lifestyle context, clear focal product, believable customer moment.",
+    belleza:
+      "Scene: aspirational beauty transformation moment, healthy skin/hair texture, flattering light, confidence expression.",
+    beauty:
+      "Scene: aspirational beauty transformation moment, healthy skin/hair texture, flattering light, confidence expression.",
+    fitness:
+      "Scene: energetic movement moment, dynamic angle, sweat and effort realism, motivational post-workout emotion.",
+    gimnasio:
+      "Scene: energetic movement moment, dynamic angle, sweat and effort realism, motivational post-workout emotion.",
+    educación:
+      "Scene: engaging learning moment with clear progress signal, positive facial expressions, practical achievement emotion.",
+    escuela:
+      "Scene: engaging learning moment with clear progress signal, positive facial expressions, practical achievement emotion.",
+    default:
+      "Scene: real-world business moment with human presence, clear subject hierarchy, and immediate emotional hook."
   };
 
   const businessLower = businessType.toLowerCase();
@@ -64,17 +139,26 @@ function buildImagePrompt(request: ImageGenerationRequest): string {
       break;
     }
   }
+  prompt += `${context} `;
 
-  prompt += context + ". ";
-  
   if (postContent) {
-    prompt += `Scene depicts: ${postContent.substring(0, 150)}. `;
+    prompt += `Message to visualize: ${postContent.substring(0, 280)}. `;
   }
 
-  prompt += `Technical specs: ${styleDesc}. `;
-  prompt += `Shot on location with available light, genuine textures and imperfections. `;
-  prompt += `Colors are true-to-life with natural skin tones. `;
-  prompt += `CRITICAL: absolutely NO text, NO words, NO letters, NO numbers, NO logos, NO signs, NO captions, NO watermarks anywhere in the image. Pure photography only.`;
+  prompt += "Composition requirements: strong foreground subject, depth layers, clean background separation, social-feed legibility at small size. ";
+  if (allowTextOverlay) {
+    prompt += `Add clear Spanish headline text overlay with marketing impact (max 6 words), highly readable typography, strong contrast, short and punchy. `;
+    if (safeHeadline) {
+      prompt += `Suggested headline idea based on campaign: "${safeHeadline}". `;
+    }
+  }
+  if (includeLogo) {
+    prompt += `Include a subtle brand logo/brand mark placement (top-left or bottom-right). If exact logo asset is unavailable, create a clean brand badge using label "${logoLabel}" without distortion. `;
+  }
+  prompt += "Marketing requirements: visual hook in first glance, clear emotional payoff, high shareability, ad-quality production value. ";
+  prompt += "Quality requirements: realistic textures, premium lighting, cinematic but natural color grading, no plastic/AI artifacts. ";
+  prompt += "Hard constraints: no watermark, no random gibberish text, no UI screenshot look, no cluttered infographic layout. ";
+  prompt += "Do not generate childish aesthetics, cartoons, clip-art, basic school-poster style, or low-effort template look.";
 
   console.log("[AI Image] Generated prompt for:", businessType, "- Length:", prompt.length);
   return prompt;

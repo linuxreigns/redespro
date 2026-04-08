@@ -1,5 +1,6 @@
 "use client"
 
+
 import { cn } from "@/lib/utils"
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
@@ -11,6 +12,12 @@ import { useSocialInsights } from "@/hooks/use-social-insights"
 import { usePosts } from "@/hooks/use-posts"
 import Link from "next/link"
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from "recharts"
+import type { TooltipProps } from "recharts"
+import type { NameType, ValueType } from "recharts/types/component/DefaultTooltipContent"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 const demoWeeklyData = [
   { metric: "Mensajes recibidos", current: 127, previous: 108, change: 18 },
@@ -98,14 +105,14 @@ export default function ReportesPage() {
   const chartData = getChartData()
   const platformData = getPlatformData()
 
-  const CustomTooltip = ({ active, payload, label }: any) => {
+  const CustomTooltip: React.FC<TooltipProps<ValueType, NameType>> = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       return (
         <div className="rounded-lg border bg-background p-2 shadow-md">
           <p className="text-sm font-medium">{label}</p>
-          {payload.map((entry: any, index: number) => (
+          {payload.map((entry, index) => (
             <p key={index} className="text-xs" style={{ color: entry.color }}>
-              {entry.name}: {entry.value.toLocaleString()}
+              {entry.name}: {String(entry.value).toLocaleString()}
             </p>
           ))}
         </div>

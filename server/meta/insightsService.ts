@@ -6,6 +6,33 @@ import { decryptToken } from "../utils/encryption";
 const GRAPH_API_VERSION = "v21.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
+/** Raw media data from Instagram Graph API */
+interface InstagramMediaRaw {
+  id: string;
+  caption: string | null;
+  media_type: string;
+  media_url?: string;
+  thumbnail_url?: string;
+  timestamp: string;
+  like_count: number;
+  comments_count: number;
+  permalink?: string;
+}
+
+/** Raw media data from Facebook Graph API */
+interface FacebookPostRaw {
+  id: string;
+  message?: string;
+  created_time: string;
+  type: string;
+  full_picture?: string;
+  permalink_url?: string;
+  shares?: { count: number };
+  likes?: { summary: { total_count: number } };
+  comments?: { summary: { total_count: number } };
+  reactions?: { summary: { total_count: number } };
+}
+
 export interface InstagramPostInsights {
   id: string;
   caption: string;
@@ -205,15 +232,20 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
     );
 
     let recentPosts: InstagramPostInsights[] = [];
-    const mediaData = mediaResponse.data || [];
-    
-    const mediaInsightsPromises = mediaData.map(async (post: any) => {
-      let postInsights: any = {};
+    const mediaData: InstagramMediaRaw[] = mediaResponse.data || [];
+
+    // Rate limiting: Process media insights in batches to avoid API rate limits
+    // Meta Graph API has rate limits - batch processing prevents hitting them
+    const BATCH_SIZE = 8; // Process 8 posts at a time
+    const RATE_LIMIT_DELAY = 100; // 100ms between batches
+
+    const fetchPostInsights = async (post: InstagramMediaRaw) => {
+      const postInsights: Record<string, number> = {};
       try {
         const metricsToFetch = post.media_type === "VIDEO" || post.media_type === "REEL"
           ? "impressions,reach,saved,shares,plays,total_interactions"
           : "impressions,reach,saved,shares,total_interactions";
-        
+
         const insightsResp = await fetch(
           `${GRAPH_API_BASE}/${post.id}/insights?metric=${metricsToFetch}&access_token=${accessToken}`
         );
@@ -226,12 +258,12 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
       } catch (e) {
         console.error("Error fetching post insights:", e);
       }
-      
+
       return {
         id: post.id,
         caption: post.caption || "",
         mediaType: post.media_type,
-        mediaUrl: post.media_url || post.thumbnail_url,
+        mediaUrl: post.media_url || post.thumbnail_url || "",
         timestamp: post.timestamp,
         likeCount: post.like_count || 0,
         commentsCount: post.comments_count || 0,
@@ -242,9 +274,28 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
         shares: postInsights.shares || 0,
         plays: postInsights.plays || 0,
       };
-    });
+    };
 
-    recentPosts = await Promise.all(mediaInsightsPromises);
+    // Process in batches with rate limiting
+    const batches = [];
+    for (let i = 0; i < mediaData.length; i += BATCH_SIZE) {
+      batches.push(mediaData.slice(i, i + BATCH_SIZE));
+    }
+
+    const batchResults: InstagramPostInsights[] = [];
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i];
+      const batchPromises = batch.map(post => fetchPostInsights(post));
+      const batchResultsPartial = await Promise.all(batchPromises);
+      batchResults.push(...batchResultsPartial);
+
+      // Add delay between batches (except for the last batch)
+      if (i < batches.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, RATE_LIMIT_DELAY));
+      }
+    }
+
+    recentPosts = batchResults;
 
     const totalLikes = recentPosts.reduce((sum, p) => sum + p.likeCount, 0);
     const totalComments = recentPosts.reduce((sum, p) => sum + p.commentsCount, 0);
@@ -307,8 +358,8 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
       dayOfWeekEngagement[day] = (dayOfWeekEngagement[day] || 0) + eng;
     }
 
-    let accountInsights: any = {};
-    let dailyMetrics: any[] = [];
+    const accountInsights: any = {};
+    const dailyMetrics: any[] = [];
     
     try {
       const insightsResponse = await fetch(
@@ -367,7 +418,7 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
           `${GRAPH_API_BASE}/${igUserId}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=city&access_token=${accessToken}`
         );
         
-        let cities: Record<string, number> = {};
+        const cities: Record<string, number> = {};
         if (cityResponse.ok) {
           const cityData = await cityResponse.json();
           for (const metric of cityData.data || []) {
@@ -385,7 +436,7 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
           `${GRAPH_API_BASE}/${igUserId}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=country&access_token=${accessToken}`
         );
         
-        let countries: Record<string, number> = {};
+        const countries: Record<string, number> = {};
         if (countryResponse.ok) {
           const countryData = await countryResponse.json();
           for (const metric of countryData.data || []) {
@@ -410,7 +461,7 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
     dailyMetrics.sort((a, b) => a.date.localeCompare(b.date));
 
     let recentStories: InstagramStoryInsights[] = [];
-    let storyMetrics = {
+    const storyMetrics = {
       totalImpressions: 0,
       totalReach: 0,
       totalReplies: 0,
@@ -428,7 +479,7 @@ export async function getInstagramInsights(userId: string): Promise<InstagramIns
         const stories = storiesData.data || [];
         
         const storyInsightsPromises = stories.map(async (story: any) => {
-          let insights: any = {};
+          const insights: any = {};
           try {
             const insightsResp = await fetch(
               `${GRAPH_API_BASE}/${story.id}/insights?metric=impressions,reach,replies,taps_forward,taps_back,exits&access_token=${accessToken}`
@@ -561,17 +612,27 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
   try {
     const pageData = await fetchWithRetry(
       `${GRAPH_API_BASE}/${pageId}?fields=fan_count,followers_count,about,website,phone,emails&access_token=${accessToken}`
-    );
+    ).catch((e) => {
+      console.error("[Facebook Insights] Page profile fetch failed:", (e as Error)?.message || e);
+      return {};
+    });
 
     const postsResponse = await fetchWithRetry(
       `${GRAPH_API_BASE}/${pageId}/posts?fields=id,message,created_time,reactions.summary(total_count),comments.summary(total_count),shares&limit=25&access_token=${accessToken}`
-    );
+    ).catch((e) => {
+      console.error("[Facebook Insights] Posts fetch failed:", (e as Error)?.message || e);
+      return { data: [] };
+    });
 
     let recentPosts: FacebookPostInsights[] = [];
-    const postsData = postsResponse.data || [];
+    const postsData: FacebookPostRaw[] = postsResponse.data || [];
 
-    const postInsightsPromises = postsData.map(async (post: any) => {
-      let postInsights: any = {};
+    // Rate limiting: Process post insights in batches to avoid API rate limits
+    const BATCH_SIZE = 8;
+    const RATE_LIMIT_DELAY = 100;
+
+    const fetchPostInsights = async (post: FacebookPostRaw) => {
+      const postInsights: Record<string, number> = {};
       try {
         const insightsResp = await fetch(
           `${GRAPH_API_BASE}/${post.id}/insights?metric=post_impressions,post_reach,post_engaged_users,post_clicks&access_token=${accessToken}`
@@ -607,9 +668,27 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
           angry: 0,
         },
       };
-    });
+    };
 
-    recentPosts = await Promise.all(postInsightsPromises);
+    // Process in batches with rate limiting
+    const batches = [];
+    for (let i = 0; i < postsData.length; i += BATCH_SIZE) {
+      batches.push(postsData.slice(i, i + BATCH_SIZE));
+    }
+
+    const batchResults: FacebookPostInsights[] = [];
+    for (let i = 0; i < batches.length; i++) {
+      const batch = batches[i];
+      const batchPromises = batch.map(post => fetchPostInsights(post));
+      const batchResultsPartial = await Promise.all(batchPromises);
+      batchResults.push(...batchResultsPartial);
+
+      if (i < batches.length - 1) {
+        await new Promise(resolve => setTimeout(resolve, RATE_LIMIT_DELAY));
+      }
+    }
+
+    recentPosts = batchResults;
 
     const totalReactions = recentPosts.reduce((sum, p) => sum + p.likes, 0);
     const totalComments = recentPosts.reduce((sum, p) => sum + p.comments, 0);
@@ -636,12 +715,12 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
       dayOfWeekEngagement[day] = (dayOfWeekEngagement[day] || 0) + eng;
     }
 
-    let pageInsights: any = {};
-    let dailyMetrics: any[] = [];
+    const pageInsights: any = {};
+    const dailyMetrics: any[] = [];
     
     try {
       const insightsResponse = await fetch(
-        `${GRAPH_API_BASE}/${pageId}/insights?metric=page_impressions,page_engaged_users,page_post_engagements,page_views_total,page_fans,page_fan_adds,page_fan_removes,page_actions_post_reactions_total,page_website_clicks_logged_in_unique,page_call_phone_clicks_logged_in_unique,page_get_directions_clicks_logged_in_unique,page_video_views,page_video_view_time&period=day&access_token=${accessToken}`
+        `${GRAPH_API_BASE}/${pageId}/insights?metric=page_reach,page_impressions,page_engaged_users,page_post_engagements,page_views_total,page_fans,page_fan_adds,page_fan_removes,page_actions_post_reactions_total,page_website_clicks_logged_in_unique,page_call_phone_clicks_logged_in_unique,page_get_directions_clicks_logged_in_unique,page_video_views,page_video_view_time&period=day&access_token=${accessToken}`
       );
       
       if (insightsResponse.ok) {
@@ -660,6 +739,7 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
               dayEntry = { date: dateStr, reach: 0, impressions: 0, pageViews: 0, engagedUsers: 0, newFans: 0 };
               dailyMetrics.push(dayEntry);
             }
+            if (metric.name === "page_reach") dayEntry.reach = v.value || 0;
             if (metric.name === "page_impressions") dayEntry.impressions = v.value || 0;
             if (metric.name === "page_views_total") dayEntry.pageViews = v.value || 0;
             if (metric.name === "page_engaged_users") dayEntry.engagedUsers = v.value || 0;
@@ -759,7 +839,45 @@ export async function getFacebookInsights(userId: string): Promise<FacebookInsig
     };
   } catch (error: any) {
     console.error("[Facebook Insights] Error:", error?.message || error);
-    throw error;
+    // Fallback no-bloqueante: permite mostrar resumen FB aunque fallen insights avanzados.
+    return {
+      pageLikes: 0,
+      pageLikesGrowth: 0,
+      pageFollowers: 0,
+      pageFollowersGrowth: 0,
+      pageReach: 0,
+      pageReachGrowth: 0,
+      pageImpressions: 0,
+      pageImpressionsGrowth: 0,
+      pageViews: 0,
+      pageViewsGrowth: 0,
+      postEngagements: 0,
+      postEngagementsGrowth: 0,
+      pageEngagedUsers: 0,
+      websiteClicks: 0,
+      ctaClicks: 0,
+      phoneClicks: 0,
+      directionsClicks: 0,
+      newFans: 0,
+      unlikes: 0,
+      netFansGrowth: 0,
+      videoViews: 0,
+      videoViewTime: 0,
+      avgVideoViews: 0,
+      totalReactions: 0,
+      totalComments: 0,
+      totalShares: 0,
+      avgReachPerPost: 0,
+      avgEngagementPerPost: 0,
+      bestPerformingPost: null,
+      recentPosts: [],
+      audienceDemographics: null,
+      dailyMetrics: [],
+      hourlyEngagement: {},
+      dayOfWeekEngagement: {},
+      topCities: [],
+      topCountries: [],
+    };
   }
 }
 

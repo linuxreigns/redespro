@@ -3,21 +3,31 @@ import crypto from "crypto";
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 16;
 
+/**
+ * Get encryption key from environment variable
+ * Must be a 64-character hexadecimal string (32 bytes for AES-256)
+ * Generate with: openssl rand -hex 32
+ */
 function getKey(): Buffer {
   const envKey = process.env.TOKEN_ENCRYPTION_KEY;
 
   if (!envKey) {
     throw new Error(
       "TOKEN_ENCRYPTION_KEY environment variable is required. " +
-      "Generate a secure 64-character hex key for production."
+      "Generate a secure 64-character hex key using: openssl rand -hex 32"
     );
   }
 
-  const key = Buffer.from(envKey, "hex");
-  if (key.length === 32) {
-    return key;
+  // Validate it's a proper 64-character hex string
+  if (!/^[0-9a-fA-F]{64}$/.test(envKey)) {
+    throw new Error(
+      "TOKEN_ENCRYPTION_KEY must be a 64-character hexadecimal string. " +
+      `Current length: ${envKey.length} chars. ` +
+      "Generate a valid key using: openssl rand -hex 32"
+    );
   }
-  return crypto.scryptSync(envKey, "redes-pro-salt", 32);
+
+  return Buffer.from(envKey, "hex");
 }
 
 export function encryptToken(token: string): string {

@@ -285,7 +285,16 @@ export function MediaLibrary() {
                   Sube imágenes o videos a tu biblioteca
                 </DialogDescription>
               </DialogHeader>
-              <MediaUploader onUploadComplete={() => { setShowUploader(false); refresh(); }} />
+              <MediaUploader
+                collectionId={selectedCollection}
+                collectionName={selectedCollection
+                  ? collections.find((c) => c.id === selectedCollection)?.name
+                  : undefined}
+                onUploadComplete={() => {
+                  setShowUploader(false);
+                  refresh();
+                }}
+              />
             </DialogContent>
           </Dialog>
           <div className="flex items-center gap-1 border rounded-md">

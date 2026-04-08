@@ -3,10 +3,12 @@ import { index, integer, jsonb, pgTable, text, timestamp, varchar, boolean } fro
 import { users } from "./auth";
 
 /**
- * Subscriptions — Suscripciones de usuarios a planes SaaS
+ * SaaS Subscriptions — Suscripciones de usuarios a planes SaaS
  * Almacena el plan actual, período de billing, y estado de la suscripción
+ * Note: This model is for future use when migrating from WooCommerce-only tracking
+ * Currently, the 'subscriptions' table is used by wooSubscriptions (WooCommerce)
  */
-export const subscriptions = pgTable("subscriptions", {
+export const saasSubscriptions = pgTable("saas_subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   
@@ -138,8 +140,8 @@ export const planLimits = pgTable("plan_limits", {
 ]);
 
 // Tipos TypeScript
-export type Subscription = typeof subscriptions.$inferSelect;
-export type InsertSubscription = typeof subscriptions.$inferInsert;
+export type Subscription = typeof saasSubscriptions.$inferSelect;
+export type InsertSubscription = typeof saasSubscriptions.$inferInsert;
 
 export type PlanLimit = typeof planLimits.$inferSelect;
 export type InsertPlanLimit = typeof planLimits.$inferInsert;

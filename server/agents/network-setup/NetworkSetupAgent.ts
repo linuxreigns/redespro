@@ -4,7 +4,7 @@ import { socialConnections, users } from "../../../shared/models/auth";
 import { eq, and } from "drizzle-orm";
 import { encryptToken } from "../../utils/encryption";
 
-const GRAPH_API_VERSION = "v25.0";
+const GRAPH_API_VERSION = "v21.0";
 const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 const META_APP_ID = process.env.META_APP_ID!;
 const META_APP_SECRET = process.env.META_APP_SECRET!;
@@ -73,10 +73,10 @@ export class NetworkSetupAgent {
     const redirectUri = `${protocol}://${host}/api/network-setup/callback`;
 
     const scopes = platform === "instagram"
-      ? ["instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement"]
+      ? ["instagram_basic", "instagram_content_publish", "instagram_manage_insights", "pages_show_list", "pages_read_engagement"]
       : ["public_profile", "pages_show_list", "pages_read_engagement", "pages_manage_posts"];
 
-    const authUrl = new URL("https://www.facebook.com/v25.0/dialog/oauth");
+    const authUrl = new URL(`https://www.facebook.com/${GRAPH_API_VERSION}/dialog/oauth`);
     authUrl.searchParams.set("client_id", META_APP_ID);
     authUrl.searchParams.set("redirect_uri", redirectUri);
     authUrl.searchParams.set("scope", scopes.join(","));
@@ -93,14 +93,14 @@ export class NetworkSetupAgent {
   async handleCallback(
     code: string,
     state: SetupSession,
-    userId: string
+    userId: string,
+    redirectUri: string
   ): Promise<ConnectionResult> {
     console.log("[NetworkSetupAgent] Processing OAuth callback for user:", userId);
 
     try {
       // Obtener token de acceso
       const tokenUrl = `${GRAPH_API_BASE}/oauth/access_token`;
-      const redirectUri = `http://${state.platform === "instagram" ? "localhost" : "localhost"}/api/network-setup/callback`;
       
       const tokenResponse = await fetch(tokenUrl, {
         method: "POST",

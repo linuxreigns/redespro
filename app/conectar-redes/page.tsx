@@ -1,42 +1,43 @@
-"use client"
+"use client";
 
-import { Label } from "@/components/ui/label"
-import { AppLayout } from "@/components/app-layout"
-import { AuthGuard } from "@/components/auth-guard"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+export const dynamic = 'force-dynamic';
+
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AppLayout } from "@/components/app-layout";
+import { AuthGuard } from "@/components/auth-guard";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Instagram,
   Facebook,
   CheckCircle2,
   XCircle,
   AlertCircle,
-  Download,
-  Copy,
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
   Loader2,
   RefreshCw,
-} from "lucide-react"
-import { useState, useEffect, Suspense } from "react"
-import { useSearchParams } from "next/navigation"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { toast } from "sonner"
-import { csrfFetch } from "@/hooks/use-csrf"
+  LogOut,
+  SearchCheck,
+  ExternalLink,
+} from "lucide-react";
+import { toast } from "sonner";
+import { csrfFetch } from "@/hooks/use-csrf";
 
 interface SocialConnection {
-  connected: boolean
-  username?: string
-  pageName?: string
-  connectedAt?: string
-  isExpired?: boolean
+  connected: boolean;
+  username?: string;
+  pageName?: string;
+  isExpired?: boolean;
+  expiresAt?: string;
+  availablePages?: Array<{ id: string; name: string; instagramUsername?: string }>;
 }
 
-interface ConnectionsState {
-  instagram: SocialConnection | null
-  facebook: SocialConnection | null
+interface PageOption {
+  id: string;
+  name: string;
+  selected: boolean;
+  hasInstagram: boolean;
+  instagramUsername?: string;
 }
 
 export default function ConectarRedesPage() {
@@ -52,373 +53,683 @@ export default function ConectarRedesPage() {
     }>
       <ConectarRedesContent />
     </Suspense>
-  )
+  );
 }
 
 function ConectarRedesContent() {
-  const [connections, setConnections] = useState<ConnectionsState>({
+  const searchParams = useSearchParams();
+  const [connections, setConnections] = useState<{
+    instagram: SocialConnection | null;
+    facebook: SocialConnection | null;
+  }>({
     instagram: null,
     facebook: null,
-  })
-  const [loading, setLoading] = useState(true)
-  const [disconnecting, setDisconnecting] = useState<string | null>(null)
-  const searchParams = useSearchParams()
+  });
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosticSummary, setDiagnosticSummary] = useState<string | null>(null);
+  const [pageOptions, setPageOptions] = useState<{
+    instagram: PageOption[];
+    facebook: PageOption[];
+  }>({
+    instagram: [],
+    facebook: [],
+  });
+  const [selectedPage, setSelectedPage] = useState<{
+    instagram: string;
+    facebook: string;
+  }>({
+    instagram: "",
+    facebook: "",
+  });
+
+  const instagramPagesWithAccount = useMemo(
+    () => pageOptions.instagram.filter((page) => page.hasInstagram),
+    [pageOptions.instagram]
+  );
 
   useEffect(() => {
-    fetchConnections()
+    fetchConnections();
+  }, []);
 
-    const success = searchParams.get("success")
-    const error = searchParams.get("error")
+  useEffect(() => {
+    // Mostrar mensajes de éxito/error
+    const success = searchParams.get("success");
+    const error = searchParams.get("error");
 
     if (success) {
-      toast.success(`${success === "instagram" ? "Instagram" : "Facebook"} conectado exitosamente`)
-      window.history.replaceState({}, "", "/conectar-redes")
+      toast.success(
+        `${success === "instagram" ? "Instagram" : "Facebook"} conectado correctamente`
+      );
+      // Limpiar URL sin recargar
+      window.history.replaceState({}, "", "/conectar-redes");
+      // Forzar recarga de conexiones
+      setTimeout(() => fetchConnections(), 100);
     }
 
     if (error) {
-      toast.error(decodeURIComponent(error))
-      window.history.replaceState({}, "", "/conectar-redes")
+      toast.error(decodeURIComponent(error));
+      window.history.replaceState({}, "", "/conectar-redes");
     }
-  }, [searchParams])
+  }, [searchParams]);
 
   async function fetchConnections() {
     try {
-      const res = await fetch("/api/social/connections")
-      if (res.ok) {
-        const data = await res.json()
-        setConnections(data)
+      const res = await fetch(`/api/social-connect/status?_ts=${Date.now()}`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      
+      if (!res.ok) {
+        return;
+      }
+      
+      const data = await res.json();
+      
+      setConnections({
+        instagram: data.instagram || null,
+        facebook: data.facebook || null,
+      });
+
+      if (data.instagram?.connected) {
+        void fetchAvailablePages("instagram");
+      } else {
+        setPageOptions((prev) => ({ ...prev, instagram: [] }));
+        setSelectedPage((prev) => ({ ...prev, instagram: "" }));
+      }
+
+      if (data.facebook?.connected) {
+        void fetchAvailablePages("facebook");
+      } else {
+        setPageOptions((prev) => ({ ...prev, facebook: [] }));
+        setSelectedPage((prev) => ({ ...prev, facebook: "" }));
       }
     } catch (error) {
-      console.error("Error fetching connections:", error)
+      console.error("[ConectarRedes] Error fetching connections:", error);
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
   }
 
-  function handleConnect(platform: "instagram" | "facebook") {
-    window.location.href = `/api/auth/${platform}/connect`
+  async function fetchAvailablePages(platform: "instagram" | "facebook") {
+    try {
+      setPageOptions((prev) => ({
+        ...prev,
+        [platform]: [],
+      }));
+      setSelectedPage((prev) => ({
+        ...prev,
+        [platform]: "",
+      }));
+
+      const res = await fetch(`/api/social-connect/pages?platform=${platform}&_ts=${Date.now()}`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        console.error(`[ConectarRedes] Could not load pages for ${platform}:`, res.status, errorData);
+        toast.error(
+          errorData?.error ||
+            `No se pudieron cargar páginas para ${platform === "instagram" ? "Instagram" : "Facebook"}`
+        );
+        setPageOptions((prev) => ({
+          ...prev,
+          [platform]: [],
+        }));
+        setSelectedPage((prev) => ({
+          ...prev,
+          [platform]: "",
+        }));
+        return;
+      }
+
+      const data = await res.json();
+      const pages: PageOption[] = data.pages || [];
+      setPageOptions((prev) => ({
+        ...prev,
+        [platform]: pages,
+      }));
+
+      const current = platform === "instagram"
+        ? (pages.find((page) => page.selected && page.hasInstagram)?.id ||
+          pages.find((page) => page.hasInstagram)?.id ||
+          "")
+        : (pages.find((page) => page.selected)?.id || pages[0]?.id || "");
+      setSelectedPage((prev) => ({
+        ...prev,
+        [platform]: current,
+      }));
+
+      if (pages.length === 0) {
+        toast.error(
+          `No hay páginas disponibles para ${platform === "instagram" ? "Instagram" : "Facebook"} con el token actual`
+        );
+      }
+    } catch (error) {
+      console.error(`[ConectarRedes] Error loading pages for ${platform}:`, error);
+      toast.error(`Error cargando páginas de ${platform === "instagram" ? "Instagram" : "Facebook"}`);
+    }
+  }
+
+  async function handleSelectPage(platform: "instagram" | "facebook") {
+    const pageId = selectedPage[platform];
+    if (!pageId) {
+      toast.error("Selecciona una página primero");
+      return;
+    }
+
+    if (platform === "instagram") {
+      const selected = pageOptions.instagram.find((page) => page.id === pageId);
+      if (!selected?.hasInstagram) {
+        toast.error("Esa página no tiene Instagram Business vinculado");
+        return;
+      }
+    }
+
+    try {
+      setActionLoading(`select-${platform}`);
+      const res = await csrfFetch(`/api/social-connect/${platform}/select-page`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ pageId }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "No se pudo cambiar la página");
+      }
+
+      toast.success(`Página de ${platform === "instagram" ? "Instagram" : "Facebook"} actualizada`);
+      await fetchConnections();
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Error al cambiar página";
+      toast.error(errorMessage);
+    } finally {
+      setActionLoading(null);
+    }
+  }
+
+  async function handleMetaDiagnosis() {
+    try {
+      setDiagnosing(true);
+      setDiagnosticSummary(null);
+
+      const res = await fetch(`/api/social-connect/diagnose?_ts=${Date.now()}`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || "No se pudo ejecutar el diagnóstico");
+      }
+
+      if (!data?.success) {
+        const message = data?.lastDiagnostic?.message || data?.error || "No hay diagnóstico disponible";
+        setDiagnosticSummary(message);
+        toast.error(message);
+        return;
+      }
+
+      const failed = (data.results || []).filter((r: any) => !r.ok);
+      const summary = failed.length > 0
+        ? failed.map((r: any) => `${r.platform}: ${r.message}`).join(" | ")
+        : "Diagnóstico OK: permisos y acceso a páginas correctos.";
+
+      setDiagnosticSummary(summary);
+      if (failed.length > 0) {
+        toast.error(summary);
+      } else {
+        toast.success(summary);
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Error en diagnóstico";
+      setDiagnosticSummary(errorMessage);
+      toast.error(errorMessage);
+    } finally {
+      setDiagnosing(false);
+    }
+  }
+
+  async function handleConnect(platform: "instagram" | "facebook") {
+    try {
+      setActionLoading(platform);
+      const res = await fetch(`/api/social-connect/start?platform=${platform}`, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        throw new Error("No se pudo iniciar la conexión");
+      }
+
+      const data = await res.json();
+
+      if (!data?.success || !data?.authUrl) {
+        throw new Error("Respuesta inválida al iniciar OAuth");
+      }
+
+      window.location.href = data.authUrl;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Error al conectar";
+      toast.error(errorMessage);
+    } finally {
+      setActionLoading(null);
+    }
   }
 
   async function handleDisconnect(platform: "instagram" | "facebook") {
-    setDisconnecting(platform)
+    if (!confirm(`¿Estás seguro de desconectar ${platform === "instagram" ? "Instagram" : "Facebook"}?`)) {
+      return;
+    }
+
     try {
-      const res = await csrfFetch(`/api/social/${platform}/disconnect`, {
+      setActionLoading(platform);
+      const res = await csrfFetch(`/api/social-connect/${platform}`, {
         method: "DELETE",
-      })
+      });
+
       if (res.ok) {
         setConnections(prev => ({
           ...prev,
           [platform]: null,
-        }))
-        toast.success(`${platform === "instagram" ? "Instagram" : "Facebook"} desconectado`)
+        }));
+        toast.success(`${platform === "instagram" ? "Instagram" : "Facebook"} desconectado`);
       } else {
-        toast.error("Error al desconectar")
+        throw new Error("Error al desconectar");
       }
     } catch (error) {
-      toast.error("Error al desconectar")
+      const errorMessage = error instanceof Error ? error.message : "Error al desconectar";
+      toast.error(errorMessage);
     } finally {
-      setDisconnecting(null)
+      setActionLoading(null);
     }
   }
 
-  const instagramConnected = connections.instagram?.connected
-  const facebookConnected = connections.facebook?.connected
+  if (loading) {
+    return (
+      <AuthGuard>
+        <AppLayout>
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        </AppLayout>
+      </AuthGuard>
+    );
+  }
+
+  const connectedCount = [connections.instagram?.connected, connections.facebook?.connected].filter(Boolean).length;
+  const setupProgress = connectedCount === 2 ? "Completado" : connectedCount === 1 ? "Parcial" : "Pendiente";
 
   return (
     <AuthGuard>
       <AppLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold text-balance">Conectar Instagram y Facebook</h1>
-          <p className="mt-2 text-muted-foreground leading-relaxed">
-            Conecta tus redes sociales para comenzar a publicar automáticamente
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        ) : (
-          <>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-purple-500 to-pink-500">
-                        <Instagram className="h-6 w-6 text-white" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-lg">Instagram</CardTitle>
-                        <p className="text-sm text-muted-foreground">
-                          {instagramConnected ? `@${connections.instagram?.username}` : "No conectado"}
-                        </p>
-                      </div>
-                    </div>
-                    {instagramConnected ? (
-                      connections.instagram?.isExpired ? (
-                        <AlertCircle className="h-5 w-5 text-warning" />
-                      ) : (
-                        <CheckCircle2 className="h-5 w-5 text-success" />
-                      )
-                    ) : (
-                      <XCircle className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Estado</span>
-                      <Badge variant={instagramConnected ? (connections.instagram?.isExpired ? "secondary" : "default") : "secondary"}>
-                        {instagramConnected ? (connections.instagram?.isExpired ? "Expirado" : "Conectado") : "No conectado"}
-                      </Badge>
-                    </div>
-                    {instagramConnected && connections.instagram?.pageName && (
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">Página</span>
-                        <span className="font-medium">{connections.instagram.pageName}</span>
-                      </div>
-                    )}
-                  </div>
-                  {instagramConnected ? (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 bg-transparent"
-                        onClick={() => handleConnect("instagram")}
-                      >
-                        <RefreshCw className="mr-2 h-4 w-4" />
-                        Reconectar
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 bg-transparent"
-                        onClick={() => handleDisconnect("instagram")}
-                        disabled={disconnecting === "instagram"}
-                      >
-                        {disconnecting === "instagram" ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : null}
-                        Desconectar
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button className="w-full" onClick={() => handleConnect("instagram")}>
-                      Conectar Instagram
-                    </Button>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-600">
-                        <Facebook className="h-6 w-6 text-white" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-lg">Facebook</CardTitle>
-                        <p className="text-sm text-muted-foreground">
-                          {facebookConnected ? connections.facebook?.pageName : "No conectado"}
-                        </p>
-                      </div>
-                    </div>
-                    {facebookConnected ? (
-                      connections.facebook?.isExpired ? (
-                        <AlertCircle className="h-5 w-5 text-warning" />
-                      ) : (
-                        <CheckCircle2 className="h-5 w-5 text-success" />
-                      )
-                    ) : (
-                      <XCircle className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Estado</span>
-                      <Badge variant={facebookConnected ? (connections.facebook?.isExpired ? "secondary" : "default") : "secondary"}>
-                        {facebookConnected ? (connections.facebook?.isExpired ? "Expirado" : "Conectado") : "No conectado"}
-                      </Badge>
-                    </div>
-                    {facebookConnected && connections.facebook?.username && (
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">Usuario</span>
-                        <span className="font-medium">{connections.facebook.username}</span>
-                      </div>
-                    )}
-                  </div>
-                  {facebookConnected ? (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 bg-transparent"
-                        onClick={() => handleConnect("facebook")}
-                      >
-                        <RefreshCw className="mr-2 h-4 w-4" />
-                        Reconectar
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 bg-transparent"
-                        onClick={() => handleDisconnect("facebook")}
-                        disabled={disconnecting === "facebook"}
-                      >
-                        {disconnecting === "facebook" ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : null}
-                        Desconectar
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button className="w-full" onClick={() => handleConnect("facebook")}>
-                      Conectar Facebook
-                    </Button>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Checklist para conectar</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <ChecklistItem
-                    title="Tu Instagram debe ser cuenta profesional (Empresa o Creador)"
-                    help="En Instagram: Ve a Configuración → Cuenta → Cambiar tipo de cuenta → Elegir Cuenta Profesional"
-                  />
-                  <ChecklistItem
-                    title="Tu Instagram debe estar vinculado a una página de Facebook"
-                    help="En Instagram: Ve a Configuración → Cuenta → Vinculación de cuentas → Página de Facebook"
-                  />
-                  <ChecklistItem
-                    title="Debes tener acceso de administrador a la página"
-                    help="En Facebook: Ve a tu Página → Configuración → Roles de página → Verifica que tienes rol de Administrador"
-                  />
-                  <ChecklistItem
-                    title="WhatsApp activo para recibir consultas"
-                    help="Configura tu número de WhatsApp en Instagram: Configuración → Información empresarial → Agregar información de contacto"
-                  />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-primary/20 bg-primary/5">
-              <CardHeader>
-                <CardTitle>Si aún no puedes conectar</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  No te preocupes, puedes seguir usando el contenido generado publicándolo manualmente
+        <div className="space-y-6">
+          <div className="rounded-xl border border-primary/20 bg-gradient-to-r from-primary/10 via-background to-cyan-500/10 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-bold">Conectar Redes Sociales</h1>
+                <p className="mt-1 text-muted-foreground">
+                  Flujo guiado: conecta, valida páginas y activa diagnóstico para evitar errores de publicación.
                 </p>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-3">
-                  <Button variant="outline" className="gap-2 bg-transparent">
-                    <Download className="h-4 w-4" />
-                    Descargar contenido
-                  </Button>
-                  <Button variant="outline" className="gap-2 bg-transparent">
-                    <Copy className="h-4 w-4" />
-                    Copiar textos
-                  </Button>
-                  <Button variant="outline" className="gap-2 bg-transparent">
-                    <BookOpen className="h-4 w-4" />
-                    Ver guía rápida
-                  </Button>
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-full border px-2.5 py-1">Estado: {setupProgress}</span>
+                  <span className="rounded-full border px-2.5 py-1">Conectadas: {connectedCount}/2</span>
+                  <span className="rounded-full border px-2.5 py-1">Sincroniza misma página en FB + IG</span>
                 </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={fetchConnections}
+                >
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Refrescar
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleMetaDiagnosis}
+                  disabled={diagnosing}
+                >
+                  {diagnosing ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <SearchCheck className="h-4 w-4 mr-2" />
+                  )}
+                  Diagnóstico Meta
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {diagnosticSummary && (
+            <Card className="border-warning/20 bg-warning/5">
+              <CardContent className="pt-6">
+                <p className="text-sm">{diagnosticSummary}</p>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {/* Instagram Card */}
+            <Card className={connections.instagram?.connected ? "border-success/20 bg-success/5" : ""}>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-purple-500 to-pink-500">
+                      <Instagram className="h-6 w-6 text-white" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg">Instagram</CardTitle>
+                      <p className="text-sm text-muted-foreground">
+                        {connections.instagram?.connected
+                          ? `@${connections.instagram.username}`
+                          : "No conectado"}
+                      </p>
+                    </div>
+                  </div>
+                  {connections.instagram?.connected ? (
+                    connections.instagram.isExpired ? (
+                      <AlertCircle className="h-5 w-5 text-warning" />
+                    ) : (
+                      <CheckCircle2 className="h-5 w-5 text-success" />
+                    )
+                  ) : (
+                    <XCircle className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {connections.instagram?.connected && (
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Página</span>
+                      <span className="font-medium">{connections.instagram.pageName}</span>
+                    </div>
+                    {connections.instagram.expiresAt && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Expira</span>
+                        <span>{new Date(connections.instagram.expiresAt).toLocaleDateString()}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {connections.instagram?.connected && (
+                  <div className="space-y-2">
+                    <label className="text-xs text-muted-foreground">Seleccionar página de Instagram</label>
+                    <p className="text-xs text-muted-foreground">
+                      Mostrando {pageOptions.instagram.length} páginas de Facebook, {instagramPagesWithAccount.length} con Instagram vinculado.
+                    </p>
+                    <div className="flex gap-2">
+                      <select
+                        className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
+                        value={selectedPage.instagram}
+                        onChange={(e) =>
+                          setSelectedPage((prev) => ({ ...prev, instagram: e.target.value }))
+                        }
+                        disabled={actionLoading === "select-instagram"}
+                      >
+                        <option value="">Selecciona una página</option>
+                        {pageOptions.instagram.map((page) => (
+                          <option key={page.id} value={page.id} disabled={!page.hasInstagram}>
+                            {page.name}
+                            {page.hasInstagram
+                              ? ` - IG @${page.instagramUsername || "sin-usuario"}`
+                              : " - Sin Instagram Business"}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        variant="outline"
+                        onClick={() => handleSelectPage("instagram")}
+                        disabled={
+                          actionLoading === "select-instagram" ||
+                          !selectedPage.instagram ||
+                          pageOptions.instagram.length === 0
+                        }
+                      >
+                        {actionLoading === "select-instagram" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          "Aplicar"
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {connections.instagram?.connected ? (
+                  <Button
+                    variant="outline"
+                    className="w-full bg-transparent"
+                    onClick={() => handleDisconnect("instagram")}
+                    disabled={actionLoading === "instagram"}
+                  >
+                    {actionLoading === "instagram" ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <LogOut className="mr-2 h-4 w-4" />
+                    )}
+                    Desconectar
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full"
+                    onClick={() => handleConnect("instagram")}
+                    disabled={actionLoading === "instagram"}
+                  >
+                    {actionLoading === "instagram" ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Instagram className="mr-2 h-4 w-4" />
+                    )}
+                    Conectar Instagram
+                  </Button>
+                )}
               </CardContent>
             </Card>
 
-            <Card>
+            {/* Facebook Card */}
+            <Card className={connections.facebook?.connected ? "border-success/20 bg-success/5" : ""}>
               <CardHeader>
-                <CardTitle>Problemas comunes y soluciones</CardTitle>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-600">
+                      <Facebook className="h-6 w-6 text-white" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-lg">Facebook</CardTitle>
+                      <p className="text-sm text-muted-foreground">
+                        {connections.facebook?.connected
+                          ? connections.facebook.pageName
+                          : "No conectado"}
+                      </p>
+                    </div>
+                  </div>
+                  {connections.facebook?.connected ? (
+                    connections.facebook.isExpired ? (
+                      <AlertCircle className="h-5 w-5 text-warning" />
+                    ) : (
+                      <CheckCircle2 className="h-5 w-5 text-success" />
+                    )
+                  ) : (
+                    <XCircle className="h-5 w-5 text-muted-foreground" />
+                  )}
+                </div>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <ErrorSolution
-                  error="No encuentro mi Instagram"
-                  solution="Asegúrate de que tu Instagram esté vinculado a una página de Facebook. Solo las cuentas profesionales pueden conectarse."
-                />
-                <ErrorSolution
-                  error="No tengo permisos de administrador"
-                  solution="Pídele al dueño de la página de Facebook que te agregue como administrador desde Configuración de Página → Roles."
-                />
-                <ErrorSolution
-                  error="Tu Instagram no es profesional"
-                  solution="Cambia tu cuenta a profesional en Instagram: Configuración → Cuenta → Cambiar a cuenta profesional."
-                />
+              <CardContent className="space-y-4">
+                {connections.facebook?.connected && (
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Página</span>
+                      <span className="font-medium">{connections.facebook.pageName}</span>
+                    </div>
+                    {connections.facebook.expiresAt && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Expira</span>
+                        <span>{new Date(connections.facebook.expiresAt).toLocaleDateString()}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {connections.facebook?.connected && (
+                  <div className="space-y-2">
+                    <label className="text-xs text-muted-foreground">Seleccionar página de Facebook</label>
+                    <p className="text-xs text-muted-foreground">
+                      {pageOptions.facebook.length} páginas disponibles en Facebook.
+                    </p>
+                    <div className="flex gap-2">
+                      <select
+                        className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
+                        value={selectedPage.facebook}
+                        onChange={(e) =>
+                          setSelectedPage((prev) => ({ ...prev, facebook: e.target.value }))
+                        }
+                        disabled={actionLoading === "select-facebook"}
+                      >
+                        <option value="">Selecciona una página</option>
+                        {pageOptions.facebook.map((page) => (
+                          <option key={page.id} value={page.id}>
+                            {page.name}
+                            {page.hasInstagram
+                              ? ` - IG @${page.instagramUsername || "vinculado"}`
+                              : " - Sin IG"}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        variant="outline"
+                        onClick={() => handleSelectPage("facebook")}
+                        disabled={
+                          actionLoading === "select-facebook" ||
+                          !selectedPage.facebook ||
+                          pageOptions.facebook.length === 0
+                        }
+                      >
+                        {actionLoading === "select-facebook" ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          "Aplicar"
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {connections.facebook?.connected ? (
+                  <Button
+                    variant="outline"
+                    className="w-full bg-transparent"
+                    onClick={() => handleDisconnect("facebook")}
+                    disabled={actionLoading === "facebook"}
+                  >
+                    {actionLoading === "facebook" ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <LogOut className="mr-2 h-4 w-4" />
+                    )}
+                    Desconectar
+                  </Button>
+                ) : (
+                  <Button
+                    className="w-full"
+                    onClick={() => handleConnect("facebook")}
+                    disabled={actionLoading === "facebook"}
+                  >
+                    {actionLoading === "facebook" ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Facebook className="mr-2 h-4 w-4" />
+                    )}
+                    Conectar Facebook
+                  </Button>
+                )}
               </CardContent>
             </Card>
-          </>
-        )}
-      </div>
+          </div>
+
+          {/* Help Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle>¿Necesitas ayuda?</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="text-sm text-muted-foreground space-y-2">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-success mt-0.5 flex-shrink-0" />
+                  <span>Tu Instagram debe ser cuenta <strong>profesional</strong> (Empresa o Creador)</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-success mt-0.5 flex-shrink-0" />
+                  <span>Tu Instagram debe estar <strong>vinculado a una página de Facebook</strong></span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-success mt-0.5 flex-shrink-0" />
+                  <span>Debes tener acceso de <strong>administrador</strong> a la página de Facebook</span>
+                </li>
+              </ul>
+
+              <div className="mt-5 rounded-lg border bg-muted/30 p-4">
+                <p className="text-sm font-medium mb-3">Checklist guiado (Meta)</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <a
+                    href="https://www.facebook.com/pages/create/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-between rounded-md border bg-background px-3 py-2 text-sm hover:bg-muted"
+                  >
+                    Crear Página de Facebook
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                  <a
+                    href="https://business.facebook.com/settings/pages/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-between rounded-md border bg-background px-3 py-2 text-sm hover:bg-muted"
+                  >
+                    Business Settings: Páginas
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                  <a
+                    href="https://www.facebook.com/settings?tab=profile_access"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-between rounded-md border bg-background px-3 py-2 text-sm hover:bg-muted"
+                  >
+                    Revisar acceso a Página
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                  <a
+                    href="https://www.facebook.com/settings?tab=linked_accounts"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-between rounded-md border bg-background px-3 py-2 text-sm hover:bg-muted"
+                  >
+                    Vincular Instagram a Página
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Después de ajustar permisos en Meta, vuelve aquí y ejecuta <strong>Diagnóstico Meta</strong>.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </AppLayout>
     </AuthGuard>
-  )
-}
-
-function ChecklistItem({ title, help }: { title: string; help: string }) {
-  const [isOpen, setIsOpen] = useState(false)
-
-  return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <div className="rounded-lg border p-3">
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" className="h-auto w-full justify-between p-0 hover:bg-transparent">
-            <div className="flex items-start gap-3 text-left">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-success" />
-              <span className="flex-1 text-sm leading-relaxed">{title}</span>
-            </div>
-            {isOpen ? (
-              <ChevronDown className="h-4 w-4 flex-shrink-0" />
-            ) : (
-              <ChevronRight className="h-4 w-4 flex-shrink-0" />
-            )}
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-2">
-          <div className="ml-8 rounded-md bg-muted/50 p-3">
-            <p className="text-xs text-muted-foreground leading-relaxed">{help}</p>
-          </div>
-        </CollapsibleContent>
-      </div>
-    </Collapsible>
-  )
-}
-
-function ErrorSolution({ error, solution }: { error: string; solution: string }) {
-  const [isOpen, setIsOpen] = useState(false)
-
-  return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <div className="rounded-lg border border-warning/20 bg-warning/5 p-3">
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" className="h-auto w-full justify-between p-0 hover:bg-transparent">
-            <div className="flex items-start gap-3 text-left">
-              <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-warning" />
-              <span className="flex-1 text-sm font-medium leading-relaxed">{error}</span>
-            </div>
-            {isOpen ? (
-              <ChevronDown className="h-4 w-4 flex-shrink-0" />
-            ) : (
-              <ChevronRight className="h-4 w-4 flex-shrink-0" />
-            )}
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-2">
-          <div className="ml-8 rounded-md bg-background p-3">
-            <p className="text-xs text-muted-foreground leading-relaxed">{solution}</p>
-          </div>
-        </CollapsibleContent>
-      </div>
-    </Collapsible>
-  )
+  );
 }

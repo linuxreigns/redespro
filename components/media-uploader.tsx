@@ -20,6 +20,7 @@ export function MediaUploader({ onUploadComplete, collectionId, collectionName }
   const handleFiles = useCallback((files: FileList | null) => {
     if (!files) return;
 
+    const queueStartIndex = uploadQueue.length;
     const newFiles = Array.from(files).map((file) => ({
       file,
       progress: 0,
@@ -28,50 +29,51 @@ export function MediaUploader({ onUploadComplete, collectionId, collectionName }
 
     setUploadQueue((prev) => [...prev, ...newFiles]);
 
-    // Upload each file
-    newFiles.forEach(async (item, index) => {
+    const uploadTasks = newFiles.map(async (item, index) => {
       const { file } = item;
+      const queueIndex = queueStartIndex + index;
       
       // Validate file type
       const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp", "video/mp4"];
       if (!allowedTypes.includes(file.type)) {
         setUploadQueue((prev) =>
-          prev.map((f, i) => (i === index ? { ...f, status: "error" } : f))
+          prev.map((f, i) => (i === queueIndex ? { ...f, status: "error" } : f))
         );
-        return;
+        return false;
       }
 
       // Validate file size (50MB max)
       if (file.size > 50 * 1024 * 1024) {
         setUploadQueue((prev) =>
-          prev.map((f, i) => (i === index ? { ...f, status: "error" } : f))
+          prev.map((f, i) => (i === queueIndex ? { ...f, status: "error" } : f))
         );
-        return;
+        return false;
       }
 
       // Upload
       setUploadQueue((prev) =>
-        prev.map((f, i) => (i === index ? { ...f, status: "uploading", progress: 50 } : f))
+        prev.map((f, i) => (i === queueIndex ? { ...f, status: "uploading", progress: 50 } : f))
       );
 
       try {
         await uploadFile(file, collectionId, collectionName);
         setUploadQueue((prev) =>
-          prev.map((f, i) => (i === index ? { ...f, status: "success", progress: 100 } : f))
+          prev.map((f, i) => (i === queueIndex ? { ...f, status: "success", progress: 100 } : f))
         );
+        return true;
       } catch (error) {
         setUploadQueue((prev) =>
-          prev.map((f, i) => (i === index ? { ...f, status: "error" } : f))
+          prev.map((f, i) => (i === queueIndex ? { ...f, status: "error" } : f))
         );
+        return false;
       }
     });
 
-    // Notify completion after all uploads
-    setTimeout(() => {
+    void Promise.allSettled(uploadTasks).then(() => {
       setUploadQueue([]);
       onUploadComplete?.();
-    }, 3000);
-  }, [uploadFile, collectionId, collectionName, onUploadComplete]);
+    });
+  }, [uploadQueue.length, uploadFile, collectionId, collectionName, onUploadComplete]);
 
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault();

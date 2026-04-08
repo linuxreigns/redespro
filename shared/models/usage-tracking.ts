@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, jsonb, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { users } from "./auth";
-import { subscriptions } from "./subscription";
+import { saasSubscriptions } from "./subscription";
 
 /**
  * Usage Tracking — Tracking detallado de uso por usuario
@@ -23,7 +23,7 @@ export const usageTracking = pgTable("usage_tracking", {
     captionLength?: number;
     imageSize?: string;
     platform?: string;
-    [key: string]: any;
+    [key: string]: string | number | boolean | null | undefined;
   }>(),
   
   // Timestamp
@@ -43,7 +43,7 @@ export const usageTracking = pgTable("usage_tracking", {
 export const usageSnapshots = pgTable("usage_snapshots", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  subscriptionId: varchar("subscription_id").references(() => subscriptions.id, { onDelete: "cascade" }),
+  subscriptionId: varchar("subscription_id").references(() => saasSubscriptions.id, { onDelete: "cascade" }),
   
   // Período del snapshot
   periodStart: timestamp("period_start").notNull(),

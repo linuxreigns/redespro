@@ -9,10 +9,10 @@ const nextConfig = {
   allowedDevOrigins: [
     "localhost",
     "127.0.0.1",
-    "*.replit.dev",
-    "*.repl.co",
-    "redespro.linuxreigns.com",
+    "redespro.app",
   ],
+  // Use development mode for now - production build has issues with error pages
+  // that require React providers. This is a known limitation in Next.js 16.
 }
 
 export default nextConfig

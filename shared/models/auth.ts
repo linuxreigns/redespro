@@ -38,20 +38,31 @@ export const TRIAL_DURATION_DAYS = 30;
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
 
-// WooCommerce subscription plans
+/**
+ * WooCommerce Product ID to Plan mapping
+ * Update these IDs to match your WooCommerce products
+ */
 export const PLAN_MAP = {
-  3387: { plan: "starter", interval: "monthly", name: "Plan Starter", price: 49 },
-  3389: { plan: "pro", interval: "monthly", name: "Plan Pro", price: 99 },
-  3390: { plan: "starter", interval: "annual", name: "Plan Starter Anual", price: 490 },
-  3391: { plan: "pro", interval: "annual", name: "Plan Pro Anual", price: 990 },
+  // EMPRENDE Plan
+  101: { plan: "emprende", interval: "monthly", name: "Plan Emprende", price: 25 },
+  102: { plan: "emprende", interval: "annual", name: "Plan Emprende Anual", price: 250 },
+  
+  // CRECE Plan (MOST POPULAR)
+  103: { plan: "crece", interval: "monthly", name: "Plan Crece", price: 50 },
+  104: { plan: "crece", interval: "annual", name: "Plan Crece Anual", price: 500 },
+  
+  // DOMINA Plan
+  105: { plan: "domina", interval: "monthly", name: "Plan Domina", price: 100 },
+  106: { plan: "domina", interval: "annual", name: "Plan Domina Anual", price: 1000 },
 } as const;
 
-export type PlanType = "starter" | "pro";
+export type PlanType = "emprende" | "crece" | "domina";
 export type IntervalType = "monthly" | "annual";
 export type SubscriptionStatus = "active" | "pending" | "on_hold" | "cancelled" | "expired";
 
 // WooCommerce Subscriptions table for WooCommerce integration
-export const wooSubscriptions = pgTable("woo_subscriptions", {
+// Maps to existing 'subscriptions' table in database
+export const wooSubscriptions = pgTable("subscriptions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
   wooSubscriptionId: integer("woo_subscription_id"),

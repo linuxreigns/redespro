@@ -84,10 +84,14 @@ export function useMediaLibrary() {
       if (filters?.sortBy) params.append("sortBy", filters.sortBy);
       if (filters?.sortOrder) params.append("sortOrder", filters.sortOrder);
 
-      const res = await fetch(`/api/media-library?${params.toString()}`);
+      const res = await fetch(`/api/media-library?${params.toString()}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Failed to fetch files");
       const data = await res.json();
-      setFiles(data.files);
+      const currentFiles = Array.isArray(data.files) ? data.files : [];
+      setFiles(currentFiles);
     } catch (error) {
       console.error("Error fetching files:", error);
     }
@@ -96,7 +100,10 @@ export function useMediaLibrary() {
   // Fetch collections
   const fetchCollections = useCallback(async () => {
     try {
-      const res = await fetch("/api/media-library/collections");
+      const res = await fetch("/api/media-library/collections", {
+        credentials: "include",
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Failed to fetch collections");
       const data = await res.json();
       setCollections(data.collections);
@@ -108,7 +115,10 @@ export function useMediaLibrary() {
   // Fetch stats
   const fetchStats = useCallback(async () => {
     try {
-      const res = await fetch("/api/media-library/stats");
+      const res = await fetch("/api/media-library/stats", {
+        credentials: "include",
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Failed to fetch stats");
       const data = await res.json();
       setStats(data);
@@ -133,8 +143,14 @@ export function useMediaLibrary() {
       });
 
       if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Error al subir archivo");
+        let message = "Error al subir archivo";
+        try {
+          const error = await res.json();
+          message = error.error || error.message || message;
+        } catch {
+          // ignore json parse error
+        }
+        throw new Error(message);
       }
 
       const data = await res.json();

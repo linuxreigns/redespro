@@ -1,4 +1,7 @@
-"use client";
+"use client"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
 
 import { useState } from "react";
 import { AppLayout } from "@/components/app-layout";
@@ -29,21 +32,57 @@ import { OptimizationRecommendations } from "@/components/optimization-recommend
 import { toast } from "sonner";
 import { csrfFetch } from "@/hooks/use-csrf";
 
+interface ActiveProfileContextResponse {
+  activeProfile?: {
+    platform: "facebook" | "instagram"
+    pageId: string
+    pageName: string
+  }
+  context?: {
+    businessType?: string
+    businessDescription?: string
+    goals?: string[]
+    brandTone?: string
+  }
+}
+
 export default function EstrategiaPage() {
   const { strategy, profile, isLoading, generateStrategy, hasActiveStrategy, refreshStrategy } = useStrategy();
   const { data: onboardingData } = useOnboarding();
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState("pilares");
 
+  const getActiveProfileContext = async (): Promise<ActiveProfileContextResponse | null> => {
+    try {
+      const response = await fetch(`/api/profile-context/active?_ts=${Date.now()}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!response.ok) return null;
+      return (await response.json()) as ActiveProfileContextResponse;
+    } catch {
+      return null;
+    }
+  };
+
   const handleGenerateStrategy = async () => {
     setIsGenerating(true);
     try {
+      const activeContext = await getActiveProfileContext();
+      const ctx = activeContext?.context;
+      const activePageName = activeContext?.activeProfile?.pageName;
+      const onboardingProfile = onboardingData?.businessProfile;
+
       await generateStrategy({
-        businessName: profile?.businessName || onboardingData?.businessName || "Mi Negocio",
-        businessType: onboardingData?.businessProfile?.businessType || "general",
-        businessDescription: onboardingData?.businessProfile?.businessDescription || "",
-        city: onboardingData?.businessProfile?.city || "",
-        brandTone: onboardingData?.brandRules?.tone,
+        businessName: activePageName || profile?.businessName || onboardingData?.businessName || "Mi Negocio",
+        businessType: ctx?.businessType?.trim() || profile?.businessType || onboardingProfile?.businessType || "general",
+        businessDescription:
+          ctx?.businessDescription?.trim() ||
+          profile?.businessDescription ||
+          onboardingProfile?.businessDescription ||
+          (activePageName ? `Negocio asociado a la página ${activePageName}.` : ""),
+        city: profile?.city || onboardingProfile?.city || "",
+        brandTone: ctx?.brandTone?.trim() || profile?.brandTone || onboardingData?.brandRules?.tone,
       });
       toast.success("Estrategia generada exitosamente");
       await refreshStrategy();

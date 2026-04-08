@@ -45,6 +45,7 @@ interface AnalysisRequest {
   businessDescription?: string;
   goals?: string[];
   city?: string;
+  profileContext?: string;
 }
 
 interface AIRecommendation {
@@ -90,7 +91,7 @@ function getOpenAIClient(): OpenAI {
 export async function analyzeInsights(request: AnalysisRequest): Promise<AnalysisResult> {
   const openai = getOpenAIClient();
   
-  const { instagram, facebook, businessType, businessDescription, goals } = request;
+  const { instagram, facebook, businessType, businessDescription, goals, profileContext } = request;
 
   const instagramSection = instagram ? `
 MÉTRICAS DE INSTAGRAM:
@@ -141,9 +142,17 @@ ${city ? `- Ubicación: ${city}` : ''}
 ${goals?.length ? `- Objetivos: ${goals.join(', ')}` : ''}
 ` : '';
 
+  const profileContextSection = profileContext
+    ? `
+CONTEXTO ADICIONAL DEL PERFIL ACTIVO:
+${profileContext}
+`
+    : "";
+
   const prompt = `Eres un Senior Community Manager con 15+ años de experiencia ayudando a PYMES en Latinoamérica a crecer en redes sociales. Tu especialidad es convertir métricas en acciones concretas que generan resultados inmediatos.
 
 ${businessContext}
+${profileContextSection}
 
 ${instagramSection}
 

@@ -1,4 +1,5 @@
 import WooCommerceRestApi from "@woocommerce/woocommerce-rest-api";
+import { PLAN_MAP } from "../../shared/models/auth";
 
 /**
  * WooCommerce Service — Integración con API REST de WooCommerce
@@ -15,6 +16,8 @@ interface WooCommerceConfig {
 class WooCommerceService {
   private api: WooCommerceRestApi | null = null;
   private initialized = false;
+  private lastErrorLogged = 0;
+  private lastErrorMessage = "";
 
   /**
    * Inicializar conexión con WooCommerce
@@ -107,7 +110,13 @@ class WooCommerceService {
         raw: subscription,
       };
     } catch (error: any) {
-      console.error('[WooCommerce] Error getting subscription:', error.response?.data || error.message);
+      const errMsg = error.response?.data?.code || error.message || "unknown";
+      const now = Date.now();
+      if (errMsg !== this.lastErrorMessage || now - this.lastErrorLogged > 30000) {
+        console.warn(`[WooCommerce] API error: ${errMsg}`);
+        this.lastErrorLogged = now;
+        this.lastErrorMessage = errMsg;
+      }
       return null;
     }
   }
@@ -147,7 +156,13 @@ class WooCommerceService {
         raw: subscription,
       };
     } catch (error: any) {
-      console.error('[WooCommerce] Error getting subscription:', error.response?.data || error.message);
+      const errMsg = error.response?.data?.code || error.message || "unknown";
+      const now = Date.now();
+      if (errMsg !== this.lastErrorMessage || now - this.lastErrorLogged > 30000) {
+        console.warn(`[WooCommerce] API error: ${errMsg}`);
+        this.lastErrorLogged = now;
+        this.lastErrorMessage = errMsg;
+      }
       return null;
     }
   }
@@ -193,26 +208,28 @@ class WooCommerceService {
         raw: product,
       }));
     } catch (error: any) {
-      console.error('[WooCommerce] Error getting plans:', error.response?.data || error.message);
+      const errMsg = error.response?.data?.code || error.message || "unknown";
+      const now = Date.now();
+      if (errMsg !== this.lastErrorMessage || now - this.lastErrorLogged > 30000) {
+        console.warn(`[WooCommerce] Plans error: ${errMsg}`);
+        this.lastErrorLogged = now;
+        this.lastErrorMessage = errMsg;
+      }
       return [];
     }
   }
 
   /**
    * Mapear ID de producto a plan interno
+   * Uses the canonical PLAN_MAP from shared/models/auth.ts
    */
   private getPlanFromProduct(productId: number): string {
-    // Mapeo de IDs de producto de WooCommerce a planes internos
-    // Esto debe coincidir con tu configuración en WooCommerce
-    const PLAN_MAP: Record<number, string> = {
-      3387: 'emprende',    // Plan Starter Mensual ($49)
-      3389: 'pro',         // Plan Pro Mensual ($99)
-      3390: 'emprende',    // Plan Starter Anual ($490)
-      3391: 'pro',         // Plan Pro Anual ($990)
-      // Agrega más mapeos según tus productos
-    };
-
-    return PLAN_MAP[productId] || 'emprende';
+    const planEntry = PLAN_MAP[productId as keyof typeof PLAN_MAP];
+    if (!planEntry) {
+      console.warn(`[WooCommerce] Unknown product ID: ${productId}, defaulting to 'emprende'`);
+      return 'emprende';
+    }
+    return planEntry.plan;
   }
 
   /**

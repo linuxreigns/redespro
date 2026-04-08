@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from "express";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
-import { isAuthenticated } from "../auth";
+import { isAuthenticated } from "../../middleware/auth";
 
 /**
  * Register object storage routes for file uploads.
@@ -99,4 +99,3 @@ export function registerObjectStorageRoutes(app: Express): void {
     }
   });
 }
-

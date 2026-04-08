@@ -1,5 +1,6 @@
 "use client"
 
+
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -11,6 +12,10 @@ import { useToast } from "@/hooks/use-toast"
 import { useSocialInsights } from "@/hooks/use-social-insights"
 import { useAIRecommendations } from "@/hooks/use-ai-recommendations"
 import Link from "next/link"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 const categoryIcons: Record<string, any> = {
   engagement: TrendingUp,

@@ -50,19 +50,20 @@ export function registerNetworkSetupRoutes(app: Express) {
   });
 
   // OAuth callback handler
-  app.get("/api/network-setup/callback", isAuthenticated, async (req: Request, res: Response) => {
+  app.get("/api/network-setup/callback", async (req: Request, res: Response) => {
     try {
-      const userId = req.user?.claims?.sub;
       const { code, state: stateStr } = req.query;
 
-      if (!userId || !code || !stateStr) {
-        return res.redirect("/configurar-redes?error=Parámetros inválidos");
+      if (!code || !stateStr) {
+        return res.redirect("/conectar-redes?error=Parámetros inválidos");
       }
 
       // Retrieve session
       let session: SetupSession;
+      let stateUserId = "";
       try {
         const stateData = JSON.parse(Buffer.from(stateStr as string, "base64").toString("utf-8"));
+        stateUserId = stateData.userId;
         session = setupSessions.get(stateStr as string) || {
           userId: stateData.userId,
           step: 1,
@@ -72,22 +73,33 @@ export function registerNetworkSetupRoutes(app: Express) {
           timestamp: stateData.timestamp,
         };
       } catch {
-        return res.redirect("/configurar-redes?error=Estado inválido");
+        return res.redirect("/conectar-redes?error=Estado inválido");
+      }
+
+      const authenticatedUserId = req.user?.claims?.sub;
+      const userId = authenticatedUserId || stateUserId;
+
+      if (!userId) {
+        return res.redirect("/conectar-redes?error=No se pudo recuperar tu sesión");
       }
 
       // Verify state
-      if (session.userId !== userId) {
-        return res.redirect("/configurar-redes?error=Sesión inválida");
+      if (session.userId !== userId || (authenticatedUserId && authenticatedUserId !== stateUserId)) {
+        return res.redirect("/conectar-redes?error=Sesión inválida");
       }
 
       // Check state expiry (10 minutes)
       if (Date.now() - session.timestamp > 10 * 60 * 1000) {
         setupSessions.delete(stateStr as string);
-        return res.redirect("/configurar-redes?error=Sesión expirada");
+        return res.redirect("/conectar-redes?error=Sesión expirada");
       }
 
       // Process callback
-      const result = await networkSetupAgent.handleCallback(code as string, session, userId);
+      const protocol = (req.headers["x-forwarded-proto"] as string) || req.protocol || "http";
+      const host = (req.headers["x-forwarded-host"] as string) || req.headers.host;
+      const redirectUri = `${protocol}://${host}/api/network-setup/callback`;
+
+      const result = await networkSetupAgent.handleCallback(code as string, session, userId, redirectUri);
 
       // Clean up session
       setupSessions.delete(stateStr as string);
@@ -95,13 +107,13 @@ export function registerNetworkSetupRoutes(app: Express) {
       if (result.success) {
         // Redirect to wizard with result
         const nextStep = result.nextStep?.step || 3;
-        return res.redirect(`/configurar-redes?success=${result.platform}&step=${nextStep}&page=${encodeURIComponent(result.pageName || "")}`);
+        return res.redirect(`/conectar-redes?success=${result.platform}&step=${nextStep}&page=${encodeURIComponent(result.pageName || "")}`);
       } else {
-        return res.redirect(`/configurar-redes?error=${encodeURIComponent(result.error || "Error al conectar")}`);
+        return res.redirect(`/conectar-redes?error=${encodeURIComponent(result.error || "Error al conectar")}`);
       }
     } catch (error: any) {
       console.error("[NetworkSetup] Callback error:", error);
-      res.redirect(`/configurar-redes?error=${encodeURIComponent(error.message || "Error de conexión")}`);
+      res.redirect(`/conectar-redes?error=${encodeURIComponent(error.message || "Error de conexión")}`);
     }
   });
 

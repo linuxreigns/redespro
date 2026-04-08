@@ -72,6 +72,35 @@ interface GenerateStrategyInput {
   targetAudience?: string;
   brandTone?: string;
   goals?: string[];
+  replaceCurrent?: boolean;
+}
+
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  const contentType = response.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) {
+    const errorData = await response.json() as {
+      error?: string;
+      message?: string;
+      details?: Array<{ field?: string; message?: string }>;
+    };
+
+    const baseMessage = errorData.message || errorData.error;
+    if (baseMessage) {
+      if (Array.isArray(errorData.details) && errorData.details.length > 0) {
+        const detailText = errorData.details
+          .map((detail) => detail.field ? `${detail.field}: ${detail.message || "inválido"}` : (detail.message || "inválido"))
+          .join(", ");
+        return `${baseMessage} (${detailText})`;
+      }
+      return baseMessage;
+    }
+  } else {
+    const text = (await response.text()).trim();
+    if (text) return text;
+  }
+
+  return `${fallback} (HTTP ${response.status})`;
 }
 
 export function useStrategy(): UseStrategyResult {
@@ -94,6 +123,16 @@ export function useStrategy(): UseStrategyResult {
       if (response.status === 410) {
         // Estrategia expirada
         setStrategy(null);
+        return;
+      }
+
+      if (response.status === 409) {
+        // Estrategia desalineada con el perfil activo (se archivó automáticamente)
+        setStrategy(null);
+        const data = await response.json().catch(() => null) as { message?: string } | null;
+        if (data?.message) {
+          setError(data.message);
+        }
         return;
       }
 
@@ -148,19 +187,23 @@ export function useStrategy(): UseStrategyResult {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          replaceCurrent: input.replaceCurrent ?? true,
+        }),
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Error al generar estrategia");
+        const message = await readErrorMessage(response, "Error al generar estrategia");
+        console.error("[useStrategy] Strategy generation failed:", message);
+        console.error("[useStrategy] Response status:", response.status);
+        throw new Error(message);
       }
 
-      const data = await response.json();
-      setStrategy(data.strategy);
-      
-      // También refrescar perfil
-      await fetchProfile();
+      // El endpoint de generación responde un payload resumido (strategyId),
+      // así que refrescamos desde /current para tener la estrategia completa
+      // con id/status/version/fechas y mantener consistente el estado del hook.
+      await Promise.all([fetchStrategy(), fetchProfile()]);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Error desconocido";
       setError(errorMessage);

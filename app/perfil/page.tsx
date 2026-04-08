@@ -1,5 +1,6 @@
 "use client"
 
+
 import { AppLayout } from "@/components/app-layout"
 import { AuthGuard } from "@/components/auth-guard"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +15,10 @@ import { useOnboarding } from "@/lib/onboarding-context"
 import { useState, useEffect } from "react"
 import { toast } from "sonner"
 import { Save, Building2, Target, MessageSquare, Palette } from "lucide-react"
+
+// Force dynamic rendering (requires providers)
+export const dynamic = 'force-dynamic';
+
 
 export default function PerfilPage() {
   const { data, updateFullProfile } = useOnboarding()
